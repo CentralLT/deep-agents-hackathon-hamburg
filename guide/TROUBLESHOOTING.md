@@ -11,6 +11,7 @@ Start with `uv run python smoke_test.py` (in `starter/`). It names most problems
 
 ## Studio
 - [ ] **Studio cannot connect to the local server** → use Chrome (Safari blocks the connection to your laptop) and the address `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`. Still blocked? Stop the server and start `uv run langgraph dev --tunnel`.
+- [ ] **Studio's Trace view is empty although the chat worked** → your `.env` sets `LANGSMITH_AGENT_ID` / `LANGSMITH_AGENT_ENVIRONMENT`. Studio then cannot tell which project the trace is in. Remove both lines (or set `LANGSMITH_PROJECT` instead) and restart `uv run langgraph dev`. The traces themselves are in LangSmith → Tracing.
 - [ ] **The first message in a new sandbox takes up to a minute before anything happens** → that is the one-time install and upload. `uv run python smoke_test.py --live` does it in advance.
 - [ ] **My message just waits** → the local server runs one message at a time; it starts when the other thread's message is finished. To run several at once, restart it with `uv run langgraph dev --n-jobs-per-worker 4`.
 - [ ] **Saved a `.py` file while a message was running** → the server restarts: it lets the running message finish for up to 3 minutes, then stops it. Studio may stop showing progress (reload the thread to see the result), and that message's trace can stay "pending" in LangSmith. Best: save code between messages. (Edits to `prompts/system.md` do not restart anything and apply to the next message.)
