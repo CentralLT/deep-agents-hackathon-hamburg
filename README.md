@@ -25,7 +25,7 @@ starter/                    the agent you edit and run
   pull_outputs.py, cleanup.py, smoke_test.py, requirements.txt, .env.example
 packs/d-complaint-desk/     the case: BRIEF, DATA_DICTIONARY, DELIVERABLE_SPEC, TEST_CASES,
                             tests/{normal, missing-info, messy}/, examples/approval_gate.py
-guide/                      SCHEDULE, ROLES, TROUBLESHOOTING, DEMO_TEMPLATE, BRING_YOUR_OWN
+guide/                      STUDIO (how to use Studio), SCHEDULE, ROLES, TROUBLESHOOTING, DEMO_TEMPLATE, BRING_YOUR_OWN
 ```
 
 ## What you need

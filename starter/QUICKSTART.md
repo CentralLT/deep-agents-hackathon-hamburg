@@ -11,7 +11,7 @@ Run every command below in `starter/`, prefixed with `uv run`: it always uses th
 
 **2. Check and warm up** — `uv run python smoke_test.py --live` ends with `ALL CHECKS PASSED`. It creates your personal sandbox `hackathon-<your user name>` (a cloud VM where all agent code runs), installs pandas there and uploads the three Complaint desk tests to `/root/workspace/inputs/{normal,missing-info,messy}/`. First time: under a minute.
 
-**3. Start the agent server** — `uv run langgraph dev` (in `starter/`; leave it running). Open Studio **in Chrome**: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` (Safari blocks the connection to your laptop; if your browser does too, use `uv run langgraph dev --tunnel`).
+**3. Start the agent server** (first time in Studio? read `guide/STUDIO.md`, one page) — `uv run langgraph dev` (in `starter/`; leave it running). Open Studio **in Chrome**: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` (Safari blocks the connection to your laptop; if your browser does too, use `uv run langgraph dev --tunnel`).
 
 **4. Chat** — pick the `complaint_desk` assistant, start a new thread and say which test folder to use, e.g. "Use the normal folder. …". Each thread is one conversation with its own output folder; follow-up messages go in the same thread. The server runs one message at a time (a second thread waits); to run several, start it with `uv run langgraph dev --n-jobs-per-worker 4`. Edits to `prompts/system.md` or `graph.py` apply to the next message.
 
