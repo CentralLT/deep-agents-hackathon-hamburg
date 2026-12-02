@@ -7,10 +7,9 @@ Build a [Deep Agent](https://docs.langchain.com/oss/python/deepagents/overview) 
 git clone https://github.com/CentralLT/deep-agents-hackathon-hamburg.git
 cd deep-agents-hackathon-hamburg
 uv sync                                   # Python 3.13 + the tested package versions in .venv
-source .venv/bin/activate                 # Windows: .venv\Scripts\activate
 cd starter && cp .env.example .env        # add your LangSmith key and a model key
-python smoke_test.py --live               # ends with ALL CHECKS PASSED
-langgraph dev                             # then open Studio in Chrome
+uv run python smoke_test.py --live        # ends with ALL CHECKS PASSED
+uv run langgraph dev                      # then open Studio in Chrome
 ```
 The full walkthrough (keys, Studio, getting your files, finding traces, cleanup) is **[`starter/QUICKSTART.md`](starter/QUICKSTART.md)**, about 15 minutes.
 

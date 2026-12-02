@@ -143,7 +143,7 @@ def download_outputs(backend, thread_id: str, local_dir: Path) -> list[Path]:
     return saved
 
 
-if __name__ == "__main__":   # python sandbox_setup.py : upload inputs again, e.g. after editing my_inputs/
+if __name__ == "__main__":   # uv run python sandbox_setup.py : upload inputs again, e.g. after editing my_inputs/
     from deepagents.backends.langsmith import LangSmithSandbox
     load_env()
     sandbox_backend = LangSmithSandbox(sandbox=get_or_create_sandbox())

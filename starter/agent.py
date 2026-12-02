@@ -1,8 +1,8 @@
 """Terminal fallback: the same agent as graph.py, for when your browser cannot reach `langgraph dev`.
 
-    python agent.py --inputs-test normal                    # then type your request at you>
-    python agent.py --inputs-test messy --task-file my_task.md
-    python agent.py "Use inputs/normal. Triage every complaint ..." --label normal
+    uv run python agent.py --inputs-test normal                    # then type your request at you>
+    uv run python agent.py --inputs-test messy --task-file my_task.md
+    uv run python agent.py "Use inputs/normal. Triage every complaint ..." --label normal
 
 It uses your personal sandbox (shared with Studio; it is never deleted here), streams the agent's
 tool calls, keeps the conversation going until you type `exit`, and after every turn downloads

@@ -1,7 +1,7 @@
 """Check your setup.
 
-    python smoke_test.py          # offline: keys, packages, langgraph.json, input files (free)
-    python smoke_test.py --live   # also: get or create your sandbox, set it up, one model call
+    uv run python smoke_test.py          # offline: keys, packages, langgraph.json, input files (free)
+    uv run python smoke_test.py --live   # also: get or create your sandbox, set it up, one model call
 
 The live test leaves your sandbox running (it is the one Studio will use), so your first
 message in Studio does not have to wait for the one-time setup.
@@ -43,7 +43,7 @@ def offline() -> None:
             importlib.import_module(module)
             check(True, f"import {module}")
         except ImportError as exc:
-            check(False, f"import {module}: {exc} (run: uv pip install -r requirements.txt)")
+            check(False, f"import {module}: {exc} (run `uv sync` in the repo root, then use `uv run`)")
     check(bool(os.environ.get("LANGSMITH_API_KEY")), "LANGSMITH_API_KEY set (in .env)")
     provider = model_name().split(":")[0] if ":" in model_name() else ""
     check(bool(provider), f"DEEPAGENT_MODEL is 'provider:model' (got {model_name()!r})")
@@ -53,7 +53,7 @@ def offline() -> None:
             importlib.import_module(package)
             check(True, f"import {package} (for {provider})")
         except ImportError:
-            check(False, f"import {package}: run `uv pip install {package.replace('_', '-')}`")
+            check(False, f"import {package}: run `uv add {package.replace('_', '-')}`")
         if keys:
             check(any(os.environ.get(k) for k in keys), f"{' or '.join(keys)} set (model {model_name()})")
     elif provider:

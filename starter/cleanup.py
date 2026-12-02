@@ -1,6 +1,6 @@
 """Delete every hackathon sandbox in your LangSmith workspace (run this when you are done).
 
-    python cleanup.py
+    uv run python cleanup.py
 
 Deletes only sandboxes labelled event=hackathon-hamburg, so other sandboxes are left alone.
 If teammates share your workspace, this deletes theirs too: run it at the very end.

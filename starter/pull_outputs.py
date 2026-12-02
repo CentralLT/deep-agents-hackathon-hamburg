@@ -1,6 +1,6 @@
 """Download one conversation's files from your sandbox, e.g. after a Studio thread.
 
-    python pull_outputs.py <thread_id>      # thread ID: shown in Studio's thread list / URL
+    uv run python pull_outputs.py <thread_id>      # thread ID: shown in Studio's thread list / URL
 
 Copies /root/workspace/outputs/<thread_id>/ to outputs/<thread_id>/.
 """
