@@ -29,7 +29,7 @@ Then make it trustworthy: run it on all three test inputs, find where it goes wr
 - **Pick a direction.** Examples: a self-checking agent that re-derives its own tiers, a "what is new vs. last week" view, a one-page briefing for executives, a human-approval step before any draft leaves the agent.
 - **Add a safety gate.** Deep Agents can pause before a tool runs and wait for a person to approve, edit or reject. `examples/approval_gate.py` shows the mechanism on a toy tool; the docs are at https://docs.langchain.com/oss/python/deepagents/human-in-the-loop. Using it is optional.
 - **Divide the work.** One option is a helper agent (subagent) per product line or per task. Use it only if it makes your results better; the number of tools does not earn points.
-- **Write a fourth test** that targets the failure that would hurt your user most.
+- **Write a fourth test** that targets the failure that would hurt your user most (how to add it: `TEST_CASES.md`).
 
 ## Done means
 One useful briefing, one LangSmith trace you can walk through, and one weakness you found by testing and improved, with before/after evidence. You may also turn your test inputs and expected tiers into a small LangSmith dataset and score your agent against it.
