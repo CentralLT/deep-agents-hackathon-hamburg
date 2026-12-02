@@ -6,11 +6,17 @@ Build a [Deep Agent](https://docs.langchain.com/oss/python/deepagents/overview) 
 ```bash
 git clone https://github.com/CentralLT/deep-agents-hackathon-hamburg.git
 cd deep-agents-hackathon-hamburg
+uv sync                                   # Python 3.13 + the tested package versions in .venv
+source .venv/bin/activate                 # Windows: .venv\Scripts\activate
+cd starter && cp .env.example .env        # add your LangSmith key and a model key
+python smoke_test.py --live               # ends with ALL CHECKS PASSED
+langgraph dev                             # then open Studio in Chrome
 ```
-Then follow **[`starter/QUICKSTART.md`](starter/QUICKSTART.md)** (about 15 minutes: install, keys, smoke test, LangSmith Studio).
+The full walkthrough (keys, Studio, getting your files, finding traces, cleanup) is **[`starter/QUICKSTART.md`](starter/QUICKSTART.md)**, about 15 minutes.
 
 ## What's in this repo
 ```
+pyproject.toml, uv.lock     the Python environment (`uv sync`)
 starter/                    the agent you edit and run
   QUICKSTART.md             one page: install, warm up, Studio, files, trace, cleanup
   graph.py, langgraph.json  the agent for LangSmith Studio (`langgraph dev`)
@@ -24,7 +30,7 @@ guide/                      SCHEDULE, ROLES, TROUBLESHOOTING, DEMO_TEMPLATE, BRI
 ```
 
 ## What you need
-- Python 3.11+ and [uv](https://docs.astral.sh/uv/)
+- [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 for you), or Python 3.11–3.13 with pip
 - Your own LangSmith workspace and API key (tracing and sandboxes)
 - A model API key from any provider LangChain supports (Anthropic, OpenAI, Google, …)
 - Chrome (Safari blocks Studio's connection to your laptop)
@@ -35,7 +41,7 @@ guide/                      SCHEDULE, ROLES, TROUBLESHOOTING, DEMO_TEMPLATE, BRI
 - The agent drafts; a human decides. Do not add a tool that really sends anything.
 
 ## Getting updates
-If the facilitator announces a fix: `git pull` (your own edits to `prompts/system.md` or `graph.py` may need a merge; commit them first). If you changed the test files in the sandbox, run `python sandbox_setup.py` to upload them again.
+If the facilitator announces a fix: `git pull`, then `uv sync` (your own edits to `prompts/system.md` or `graph.py` may need a merge; commit them first). If you changed the test files in the sandbox, run `python sandbox_setup.py` to upload them again.
 
 ## Data
 Northwind Bank, its policy, product terms and all complaint texts are fictional. The structured fields (product, issue, state, channel, company response) come from the public [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-research/consumer-complaints/), with the company renamed and IDs and ZIP codes dropped.
