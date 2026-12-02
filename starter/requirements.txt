@@ -1,0 +1,9 @@
+# Tested together on 2026-12-01 (Python 3.13). Install with: uv pip install -r requirements.txt
+deepagents==0.7.42
+langsmith==0.16.2
+langgraph-cli[inmem]==0.4.44     # `langgraph dev`: the local Agent Server that Studio talks to
+langgraph-api==0.19.1            # pinned to the tested server version (newer ones resolve otherwise)
+langgraph-api-core-bin==0.19.1
+langchain-openai==1.8.5         # openai:* models (deepagents already brings anthropic and google_genai)
+# Other providers: install their package yourself, e.g. langchain-openrouter, langchain-fireworks,
+# langchain-ollama, langchain-groq, langchain-mistralai.

@@ -1,0 +1,15 @@
+# secrets
+.env
+*.env.local
+# local state
+.venv/
+venv/
+__pycache__/
+*.pyc
+outputs/
+starter/my_inputs/
+.langgraph_api/
+.ipynb_checkpoints/
+.DS_Store
+.idea/
+.vscode/

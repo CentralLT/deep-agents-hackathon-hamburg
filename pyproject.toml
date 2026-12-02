@@ -1,0 +1,42 @@
+[project]
+name = "deep-agents-hackathon-hamburg"
+version = "0.1.0"
+description = "Starter and Complaint desk case for the Deep Agents + LangSmith hackathon in Hamburg"
+readme = "README.md"
+requires-python = ">=3.11,<3.14"
+# Same pins as starter/requirements.txt (tested together on 2026-12-01, Python 3.13).
+dependencies = [
+    "deepagents==0.7.42",
+    "langsmith==0.16.2",
+    "langgraph-cli[inmem]==0.4.44",   # `langgraph dev`: the local Agent Server that Studio talks to
+    "langgraph-api==0.19.1",          # pinned to the tested server version
+    "langgraph-api-core-bin==0.19.1",
+    "langchain-openai==1.8.5",        # openai:* models; deepagents already brings anthropic and google_genai
+]
+# Another provider? `uv add langchain-fireworks` (or -openrouter, -ollama, -groq, -mistralai).
+
+[tool.uv]
+package = false   # a set of scripts, not an installable package
+# The LangChain/LangGraph family at the versions the starter was tested with (2026-12-01);
+# everything else resolves per platform.
+constraint-dependencies = [
+    "anthropic==2.14.0",
+    "deepagents==0.7.42",
+    "google-genai==3.6.1",
+    "langchain==1.5.2",
+    "langchain-anthropic==1.7.13",
+    "langchain-core==1.8.5",
+    "langchain-google-genai==4.5.3",
+    "langchain-openai==1.8.5",
+    "langchain-protocol==0.0.22",
+    "langgraph==1.2.24",
+    "langgraph-api==0.19.1",
+    "langgraph-api-core-bin==0.19.1",
+    "langgraph-checkpoint==4.3.2",
+    "langgraph-cli==0.4.44",
+    "langgraph-prebuilt==1.1.3",
+    "langgraph-runtime-inmem==0.39.0",
+    "langgraph-sdk==0.4.14",
+    "langsmith==0.16.2",
+    "openai==3.62.2",
+]

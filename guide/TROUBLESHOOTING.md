@@ -1,0 +1,44 @@
+# Troubleshooting checklist
+
+Start with `python smoke_test.py` (in `starter/`). It names most problems.
+
+## Setup
+- [ ] **Import fails / version mismatch** → activate the venv, then `uv pip install -r requirements.txt`.
+- [ ] **Python 3.10 or older** → `uv venv --python 3.13` and reinstall.
+- [ ] **`LANGSMITH_API_KEY set` fails** → `.env` must be in `starter/`, named exactly `.env` (copy `.env.example`).
+- [ ] **Wrong region** → if your LangSmith workspace is not in the US region, set `LANGSMITH_ENDPOINT` in `.env`.
+- [ ] **401 from the model in `smoke_test.py` or `agent.py`** → a shell `ANTHROPIC_BASE_URL` beats the one in `.env` for these scripts (they print a WARNING). Run `unset ANTHROPIC_BASE_URL` and retry. (`langgraph dev` is the other way round: its `.env` wins.)
+
+## Studio
+- [ ] **Studio cannot connect to the local server** → use Chrome (Safari blocks the connection to your laptop) and the address `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`. Still blocked? Stop the server and start `langgraph dev --tunnel`.
+- [ ] **The first message in a new sandbox takes up to a minute before anything happens** → that is the one-time install and upload. `python smoke_test.py --live` does it in advance.
+- [ ] **My message just waits** → the local server runs one message at a time; it starts when the other thread's message is finished. To run several at once, restart it with `langgraph dev --n-jobs-per-worker 4`.
+- [ ] **Saved a `.py` file while a message was running** → the server restarts: it lets the running message finish for up to 3 minutes, then stops it. Studio may stop showing progress (reload the thread to see the result), and that message's trace can stay "pending" in LangSmith. Best: save code between messages. (Edits to `prompts/system.md` do not restart anything and apply to the next message.)
+- [ ] **Agent asks which folder to use** → say `normal`, `missing-info` or `messy` (or your own folder in `my_inputs/`).
+
+## Files and sandbox
+- [ ] **`pull_outputs.py` finds no files** → copy the thread ID from the path in the agent's last message (`/root/workspace/outputs/<thread_id>/`). If the agent saved elsewhere, ask it to save in its output folder.
+- [ ] **Sandbox was deleted (by `cleanup.py`, or 1 h after it stopped)** → the next message creates a new one and sets it up again (about a minute). Files from earlier threads are gone; pull them before you clean up.
+- [ ] **Your own files** → put them in `starter/my_inputs/<test>/`, then run `python sandbox_setup.py` to upload them to `/root/workspace/inputs/<test>/`.
+- [ ] **Quota exceeded / cannot create sandbox** → check LangSmith → Sandboxes for old sandboxes and delete them (or `python cleanup.py`); then tell the facilitator.
+- [ ] **pandas/matplotlib install failed** → the next message retries it. If it keeps failing, the sandbox cannot reach the package index: tell the facilitator.
+
+## No trace in LangSmith
+- [ ] `LANGSMITH_TRACING=true` in `.env`?
+- [ ] Look in LangSmith → Tracing → project **default** of the workspace your key belongs to, with a time filter that includes now. Studio runs are named `complaint_desk`, terminal runs `<team>:<label>:turn<n>`.
+
+## Terminal fallback (`agent.py`)
+- [ ] **A turn failed with an error message** → the conversation is still open: type the message again, or `exit`.
+- [ ] **Ctrl-C** ends the script; files the agent already wrote are downloaded first. The sandbox keeps running.
+
+## Model and agent behaviour
+- [ ] **`Unable to import langchain_…` / `ModuleNotFoundError` for your provider** → install its package, e.g. `uv pip install langchain-fireworks`, then rerun `python smoke_test.py --live`.
+- [ ] **Model ignores tools, loops, or stops early** → some models are weak at tool calling. Try a stronger model of your provider; compare in the trace.
+- [ ] **Changed the model and results changed** → expected. Keep the model fixed while you compare before/after runs of your fix.
+- [ ] **429 / rate limit** → wait 30 s and resend; avoid all teammates sending at once on one key.
+- [ ] **Very slow turn** → check the trace: look for repeated tool calls or huge file reads.
+- [ ] **Numbers look wrong** → find the `execute` call in the trace that produced them and read its code. Fix the instruction, not the output.
+- [ ] **Agent made something up** → add a rule to `prompts/system.md` ("if X is missing, say so") and rerun the missing-info test. That's a great "weakness improved".
+
+## Still stuck after 10 minutes
+Raise a hand. Bring: the exact error text, what you did, and the thread ID or run name.
