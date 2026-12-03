@@ -1,6 +1,6 @@
 # Northwind Bank — complaint escalation policy (v1, effective 2026-11-01)
 
-Apply the rules in order. The first tier that matches wins (E1 before E2 before E3). Use only what the record says; do not guess missing facts.
+Apply the rules to every complaint in the export, whatever its received date. Check R4 first: a complaint with no narrative text is E4, whatever its other fields say. Then apply R1–R3 in order; the first tier that matches wins (E1 before E2 before E3). Use only what the record says; do not guess missing facts.
 
 | Tier | Meaning | Who / when |
 |---|---|---|
@@ -13,9 +13,9 @@ Apply the rules in order. The first tier that matches wins (E1 before E2 before 
 - **R1 (E1).** The complaint mentions legal action, an attorney or a regulator, **or** the customer indicates vulnerability (for example age, bereavement, disability).
 - **R2a (E2).** The customer reports an unauthorised or fraudulent transaction and states an amount of **$500 or more**.
 - **R2b (E2).** The customer's money is unavailable, held or has not arrived, and the text says this has lasted **5 days or more**.
-- **R2c (E2).** The field `timely_response` is `No`.
+- **R2c (E2).** The field `timely_response` is `No`. If it is blank, R2c does not apply; say so in the reason.
 - **R3 (E3).** Everything else that can be assessed.
-- **R4 (E4).** The complaint has no narrative text. A short or general text that still describes a problem is assessed under R1–R3, not E4. Do not infer an amount, a duration or a tone that is not written.
+- **R4 (E4).** The complaint has no narrative text (checked first, see above; mention a `timely_response` of `No` in the reason). A short or general text that still describes a problem is assessed under R1–R3, not E4. Do not infer an amount, a duration or a tone that is not written.
 
 ## Handling notes
 - A stated amount or duration only counts if it is written in the complaint. If it is missing, the amount/duration rules do not apply.

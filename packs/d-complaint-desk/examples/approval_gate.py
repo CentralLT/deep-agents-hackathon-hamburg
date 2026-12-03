@@ -3,8 +3,10 @@
 Shows only the mechanism (a `send_reply` tool behind `interrupt_on`, a checkpointer, a resume),
 not a solution to the complaint desk. Docs: https://docs.langchain.com/oss/python/deepagents/human-in-the-loop
 Run from the repo root (keys come from the environment):
-  uv run --env-file starter/.env --python starter/.venv/bin/python packs/d-complaint-desk/examples/approval_gate.py
+  uv run --env-file starter/.env python packs/d-complaint-desk/examples/approval_gate.py
 """
+import os
+
 from deepagents import create_deep_agent
 from langchain_core.tools import tool
 from langgraph.checkpoint.memory import InMemorySaver
@@ -21,7 +23,7 @@ def send_reply(complaint_id: str, text: str) -> str:
 
 
 agent = create_deep_agent(
-    model="anthropic:claude-sonnet-5",
+    model=os.environ.get("DEEPAGENT_MODEL", "anthropic:claude-sonnet-5"),   # same model as your agent
     tools=[send_reply],
     system_prompt="You are a care agent. Replies go out only through send_reply.",
     interrupt_on={"send_reply": True},          # approve / edit / reject allowed
@@ -34,11 +36,15 @@ result = agent.invoke(
     config,
 )
 while result.get("__interrupt__"):
-    request = result["__interrupt__"][0].value["action_requests"][0]
-    print(f"\nPAUSED before {request['name']}: {request['args']}")
-    answer = input("approve / reject? ").strip().lower()
-    decision = {"type": "approve"} if answer == "approve" else {"type": "reject", "message": "Not approved."}
-    result = agent.invoke(Command(resume={"decisions": [decision]}), config)
+    # One pause can hold several tool calls (e.g. two send_reply calls in one turn):
+    # give one decision per request, in the same order.
+    decisions = []
+    for request in result["__interrupt__"][0].value["action_requests"]:
+        print(f"\nPAUSED before {request['name']}: {request['args']}")
+        answer = input("approve / reject? ").strip().lower()
+        decisions.append({"type": "approve"} if answer == "approve"
+                         else {"type": "reject", "message": "Not approved."})
+    result = agent.invoke(Command(resume={"decisions": decisions}), config)
 
 print("\nOUTBOX:", OUTBOX)
 print("AGENT:", result["messages"][-1].text)

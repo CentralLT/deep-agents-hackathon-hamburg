@@ -7,7 +7,7 @@ Building blocks
   packages are kept and it wakes up on the next message) and is deleted an hour after that.
 - Backend: `LangSmithSandbox(sandbox)` (in graph.py / agent.py) turns the sandbox into the agent's
   file system and shell.
-- Setup: done once per sandbox (pandas + matplotlib, the Pack D test files), remembered by a
+- Setup: done once per sandbox (pandas + matplotlib, the Complaint desk test files), remembered by a
   marker file, so later messages start straight away.
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ TESTS = ("normal", "missing-info", "messy")
 
 WORKSPACE = "/root/workspace"
 INPUTS = f"{WORKSPACE}/inputs"        # inputs/normal, inputs/missing-info, inputs/messy
+MY_INPUTS = f"{INPUTS}/mine"          # starter/my_inputs/<name>/ lands in inputs/mine/<name>/
 OUTPUTS = f"{WORKSPACE}/outputs"      # outputs/<thread_id>/ : one folder per conversation
 MARKER = f"{WORKSPACE}/.ready"        # exists once setup has run in this sandbox
 
@@ -66,8 +67,10 @@ def trace_location() -> str:
 
 
 def sandbox_name() -> str:
-    """One name per person, e.g. hackathon-anna-schmidt (from your computer's user name)."""
-    user = re.sub(r"[^a-z0-9]+", "-", getpass.getuser().lower()).strip("-") or "user"
+    """One name per person, e.g. hackathon-anna-schmidt: from SANDBOX_USER in .env, else your
+    computer's user name. Set SANDBOX_USER if your login is generic (admin, user, a loaner laptop)."""
+    raw = os.environ.get("SANDBOX_USER") or getpass.getuser()
+    user = re.sub(r"[^a-z0-9]+", "-", raw.lower()).strip("-") or "user"
     return f"hackathon-{user}"[:48]
 
 
@@ -100,11 +103,12 @@ def get_or_create_sandbox(client: SandboxClient | None = None):
 
 
 def upload_inputs(backend) -> None:
-    """Upload the three Pack D tests, plus your own files from starter/my_inputs/ if you have any."""
+    """Upload the three Complaint desk tests, plus your own files from starter/my_inputs/ if you have any.
+    Your files go to inputs/mine/ so they never mix with (or overwrite) the Complaint desk files."""
     files = [(f"{INPUTS}/{test}/{f.name}", f.read_bytes())
              for test in TESTS for f in sorted((PACK_TESTS / test).iterdir()) if f.is_file()]
-    mine = HERE / "my_inputs"                 # bring your own idea: my_inputs/<test>/<file>
-    files += [(f"{INPUTS}/{f.relative_to(mine).as_posix()}", f.read_bytes())
+    mine = HERE / "my_inputs"                 # own test or own idea: my_inputs/<name>/<file>
+    files += [(f"{MY_INPUTS}/{f.relative_to(mine).as_posix()}", f.read_bytes())
               for f in sorted(mine.rglob("*")) if f.is_file() and not f.name.startswith(".")]
     backend.upload_files(files)
     print(f"Uploaded {len(files)} input files to {INPUTS}/")
@@ -127,8 +131,12 @@ def ensure_setup(backend) -> bool:
 def download_outputs(backend, thread_id: str, local_dir: Path) -> list[Path]:
     """Copy outputs/<thread_id>/ from the sandbox to local_dir. Skips any path that leaves it."""
     remote = PurePosixPath(OUTPUTS) / thread_id
-    listing = backend.execute(f"find {remote} -type f -size -20M 2>/dev/null | head -100")
+    listing = backend.execute(f"find {remote} -type f -size -20480k 2>/dev/null | head -100")
     paths = [p for p in (listing.output or "").splitlines() if p.startswith(f"{remote}/")]
+    total = backend.execute(f"find {remote} -type f 2>/dev/null | wc -l").output or "0"
+    if total.strip().isdigit() and int(total) > len(paths):
+        print(f"NOTE: {int(total) - len(paths)} file(s) not downloaded (only the first 100 files "
+              f"under 20 MB are). They are still in the sandbox under {remote}/.")
     saved = []
     for item in backend.download_files(paths) if paths else []:
         rel = PurePosixPath(item.path).relative_to(remote)

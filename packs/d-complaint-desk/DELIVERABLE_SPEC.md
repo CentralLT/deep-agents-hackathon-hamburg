@@ -1,4 +1,4 @@
-# Example deliverable specification — Pack D
+# Example deliverable specification — Complaint desk
 
 The agent saves these files in the sandbox output folder (downloaded to `starter/outputs/`):
 

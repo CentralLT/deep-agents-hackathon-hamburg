@@ -15,12 +15,15 @@ Start with `uv run python smoke_test.py` (in `starter/`). It names most problems
 - [ ] **The first message in a new sandbox takes up to a minute before anything happens** → that is the one-time install and upload. `uv run python smoke_test.py --live` does it in advance.
 - [ ] **My message just waits** → the local server runs one message at a time; it starts when the other thread's message is finished. To run several at once, restart it with `uv run langgraph dev --n-jobs-per-worker 4`.
 - [ ] **Saved a `.py` file while a message was running** → the server restarts: it lets the running message finish for up to 3 minutes, then stops it. Studio may stop showing progress (reload the thread to see the result), and that message's trace can stay "pending" in LangSmith. Best: save code between messages. (Edits to `prompts/system.md` do not restart anything and apply to the next message.)
-- [ ] **Agent asks which folder to use** → say `normal`, `missing-info` or `messy` (or your own folder in `my_inputs/`).
+- [ ] **Agent asks which folder to use** → say `normal`, `missing-info` or `messy` (or `mine/<name>` for your own folder from `my_inputs/`).
 
 ## Files and sandbox
 - [ ] **`pull_outputs.py` finds no files** → copy the thread ID from the path in the agent's last message (`/root/workspace/outputs/<thread_id>/`). If the agent saved elsewhere, ask it to save in its output folder.
 - [ ] **Sandbox was deleted (by `cleanup.py`, or 1 h after it stopped)** → the next message creates a new one and sets it up again (about a minute). Files from earlier threads are gone; pull them before you clean up.
-- [ ] **Your own files** → put them in `starter/my_inputs/<test>/`, then run `uv run python sandbox_setup.py` to upload them to `/root/workspace/inputs/<test>/`.
+- [ ] **Your own files** → put them in `starter/my_inputs/<name>/`, then run `uv run python sandbox_setup.py` to upload them to `/root/workspace/inputs/mine/<name>/` (kept apart from the Complaint desk files).
+- [ ] **Input files gone or changed** (e.g. the agent obeyed the hostile text in the messy test and deleted files) → `uv run python sandbox_setup.py` uploads all inputs again. Earlier output folders are not restored. Then fix the prompt: that's your weakness to show.
+- [ ] **`pull_outputs.py` says some files were not downloaded** → it copies at most 100 files, each under 20 MB. Ask the agent to save fewer or smaller files, or zip them in the output folder.
+- [ ] **Two people share one sandbox** (same computer user name, e.g. `admin`, or a user name with no Latin letters) → set `SANDBOX_USER=<your name>` in `.env` and restart `uv run langgraph dev`.
 - [ ] **Quota exceeded / cannot create sandbox** → check LangSmith → Sandboxes for old sandboxes and delete them (or `uv run python cleanup.py`); then tell the facilitator.
 - [ ] **pandas/matplotlib install failed** → the next message retries it. If it keeps failing, the sandbox cannot reach the package index: tell the facilitator.
 

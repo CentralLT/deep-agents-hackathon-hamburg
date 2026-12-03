@@ -1,9 +1,25 @@
-# Tested together on 2026-12-01 (Python 3.13). Install with: uv pip install -r requirements.txt
+# Fallback without uv. Tested together on 2026-12-01 (Python 3.13). From the repo root, in a venv:
+#   pip install -r starter/requirements.txt
+# Same versions as pyproject.toml (direct pins + constraint pins); uv sync is the tested path.
 deepagents==0.7.42
 langsmith==0.16.2
 langgraph-cli[inmem]==0.4.44     # `langgraph dev`: the local Agent Server that Studio talks to
 langgraph-api==0.19.1            # pinned to the tested server version (newer ones resolve otherwise)
 langgraph-api-core-bin==0.19.1
 langchain-openai==1.8.5         # openai:* models (deepagents already brings anthropic and google_genai)
+# The rest of the LangChain/LangGraph family, pinned like pyproject.toml's constraint-dependencies:
+anthropic==2.14.0
+google-genai==3.6.1
+langchain==1.5.2
+langchain-anthropic==1.7.13
+langchain-core==1.8.5
+langchain-google-genai==4.5.3
+langchain-protocol==0.0.22
+langgraph==1.2.24
+langgraph-checkpoint==4.3.2
+langgraph-prebuilt==1.1.3
+langgraph-runtime-inmem==0.39.0
+langgraph-sdk==0.4.14
+openai==3.62.2
 # Other providers: install their package yourself, e.g. langchain-openrouter, langchain-fireworks,
 # langchain-ollama, langchain-groq, langchain-mistralai.

@@ -18,7 +18,7 @@ from deepagents import create_deep_agent                     # the agent harness
 from deepagents.backends.langsmith import LangSmithSandbox    # sandbox = file system + shell
 from langgraph.checkpoint.memory import InMemorySaver         # remembers the conversation
 
-from sandbox_setup import (INPUTS, TESTS, download_outputs, ensure_setup, get_or_create_sandbox,
+from sandbox_setup import (INPUTS, download_outputs, ensure_setup, get_or_create_sandbox,
                            load_env, model_name, trace_location)
 from graph import system_prompt                               # same prompt as in Studio
 
@@ -43,12 +43,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("message", nargs="?", help="your first message (else: --task-file or prompt)")
-    parser.add_argument("--inputs-test", choices=TESTS, help="tell the agent which test folder to use")
+    parser.add_argument("--inputs-test", metavar="FOLDER",
+                        help="test folder in inputs/: normal, missing-info, messy, or mine/<name>")
     parser.add_argument("--task-file", type=Path, help="read the first message from a file")
     parser.add_argument("--label", help="short name for this run, e.g. messy-v2")
     parser.add_argument("--team", default=os.environ.get("TEAM_NAME") or "team")
     args = parser.parse_args()
-    label = args.label or args.inputs_test or "run"
+    label = (args.label or args.inputs_test or "run").replace("/", "-")
     team = args.team.lower().replace(" ", "-")
 
     text = args.task_file.read_text(encoding="utf-8") if args.task_file else args.message

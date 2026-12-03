@@ -7,7 +7,6 @@ venv/
 __pycache__/
 *.pyc
 outputs/
-starter/my_inputs/
 .langgraph_api/
 .ipynb_checkpoints/
 .DS_Store

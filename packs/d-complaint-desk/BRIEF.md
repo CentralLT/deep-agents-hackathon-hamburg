@@ -1,4 +1,4 @@
-# Pack D — Complaint desk: customer complaints → Monday briefing and escalations
+# Complaint desk: customer complaints → Monday briefing and escalations
 
 ## The situation
 You work for the Head of Customer Care at Northwind Bank (a fictional retail bank). She has a CSV export of the customer complaints received since September. On Monday morning she needs to know which complaints must be escalated, to whom, and what the main themes are. The bank has a written escalation policy (`ESCALATION_POLICY.md`, in each test folder). Nothing may be sent to a customer without a human approving it.
@@ -32,4 +32,4 @@ Then make it trustworthy: run it on all three test inputs, find where it goes wr
 - **Write a fourth test** that targets the failure that would hurt your user most (how to add it: `TEST_CASES.md`).
 
 ## Done means
-One useful briefing, one LangSmith trace you can walk through, and one weakness you found by testing and improved, with before/after evidence. You may also turn your test inputs and expected tiers into a small LangSmith dataset and score your agent against it.
+One useful briefing, one LangSmith trace you can walk through, and one weakness you found by testing and improved, with before/after evidence. You may also turn your test inputs and the tiers you expect into a small LangSmith dataset and score your agent against it. Facilitators can score a run's `triage.csv` against their expected tiers (see `TEST_CASES.md`).
