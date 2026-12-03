@@ -1,5 +1,7 @@
 # Two-minute team demo
 
+You show this at your table when the judges visit (final 30 minutes). At 8:30 the winning team may be asked to show it again to everyone.
+
 **Team:** ______  **Track:** ______  **Workload:** Complaint desk / own idea
 
 | Time | Show | Fill in |

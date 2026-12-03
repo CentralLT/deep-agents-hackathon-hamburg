@@ -37,4 +37,4 @@ Each track says what to show. The links are starting points, not recipes.
 - **Reliability** — does it recover when things go wrong, and does it still get the work right?
 - **Creativity** — how far you pushed the harness.
 
-A working demo beats a perfect pitch. A technique counts only if your trace or numbers show what it changed.
+A working demo beats a perfect pitch. A technique counts only if your trace or numbers show what it changed. Judges visit every table in the final 30 minutes: that visit is your demo. At 8:30 the results; the winning team may be asked to show its demo (format may still change).
