@@ -1,6 +1,6 @@
 # Deep Agents Hackathon — Hamburg
 
-Build a [Deep Agent](https://docs.langchain.com/oss/python/deepagents/overview) that turns a bank's complaint export into a decision-ready Monday briefing, inspect every step in LangSmith, and improve one weakness you find by testing.
+Start from a working [Deep Agent](https://docs.langchain.com/oss/python/deepagents/overview) and a realistic workload (a bank's complaint desk), then make the harness better: cheaper, longer-lasting, more skilled, safer, provable or more reliable. Inspect every step in LangSmith and show the difference with numbers and traces. **The challenge and tracks: [`packs/d-complaint-desk/BRIEF.md`](packs/d-complaint-desk/BRIEF.md).**
 
 ## Start here
 ```bash
@@ -22,9 +22,11 @@ starter/                    the agent you edit and run
   prompts/system.md         the system prompt your team customises
   sandbox_setup.py          your personal LangSmith sandbox (all agent code runs there)
   agent.py                  terminal fallback: same agent, same sandbox
+  score.py                  score a run: expected tiers, draft rules, time, tokens, steps
+  make_dataset.py           optional: the tests as a LangSmith dataset
   pull_outputs.py, cleanup.py, smoke_test.py, requirements.txt, .env.example
-packs/d-complaint-desk/     the case: BRIEF, DATA_DICTIONARY, DELIVERABLE_SPEC, TEST_CASES,
-                            tests/{normal, missing-info, messy}/, examples/approval_gate.py
+packs/d-complaint-desk/     BRIEF (challenge and tracks) and the workload: DATA_DICTIONARY, DELIVERABLE_SPEC, TEST_CASES,
+                            tests/{normal, missing-info, messy, large}/, expected/, examples/approval_gate.py
 guide/                      STUDIO (how to use Studio), SCHEDULE, ROLES, TROUBLESHOOTING, DEMO_TEMPLATE, BRING_YOUR_OWN
 ```
 

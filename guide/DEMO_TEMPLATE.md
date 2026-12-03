@@ -1,13 +1,13 @@
 # Two-minute team demo
 
-**Team:** ______  **Case:** Complaint desk / own idea
+**Team:** ______  **Track:** ______  **Workload:** Complaint desk / own idea
 
 | Time | Show | Fill in |
 |---|---|---|
-| 0:00–0:20 | **The user and the job** | Who is it for, what decision does it support, what did you choose differently from the example spec? |
-| 0:20–0:50 | **One useful output** | File: ______ . The one thing a user would act on: ______ |
-| 0:50–1:20 | **One trace** | Thread ID or run name: ______ . The tool call that proves the key number or claim: ______ |
-| 1:20–1:50 | **One weakness, improved by testing** | Test: ______ . Before (trace ______) → change ______ → after (trace ______) |
+| 0:00–0:20 | **The problem** | Which weakness of the baseline harness did you go after, and why does it matter? |
+| 0:20–0:50 | **What you changed** | Prompt / tool / middleware / subagent / skill / eval: ______ (one sentence on how it works) |
+| 0:50–1:30 | **Before and after** | Same test, same request. Before: trace ______ , number ______ . After: trace ______ , number ______ (e.g. from `score.py … --trace`: tier accuracy, tokens, time, model calls). The step in the trace that shows the difference: ______ |
+| 1:30–1:50 | **Does it still work?** | Tier accuracy or another check after your change: ______ . What happens when something goes wrong: ______ |
 | 1:50–2:00 | **What's still weak** | One honest sentence. |
 
-**Judged on:** usefulness (would *your* user act on it?), correctness (key numbers, verdicts, priorities), evidence (trace steps behind the claims, before/after traces). Not on tool count or polish. Open every file and trace in tabs before your turn; if live fails, show the saved output and trace.
+**Judged on:** tool use and the steps it takes (a sensible path in the trace, improved by your change), reliability (recovers when things go wrong, still gets the work right), creativity (how far you pushed the harness). A working demo beats a perfect pitch. Open both traces and your numbers in tabs before the judges come.

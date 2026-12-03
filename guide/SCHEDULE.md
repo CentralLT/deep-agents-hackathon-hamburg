@@ -2,13 +2,13 @@
 
 | Time | Block | Goal by the end of the block |
 |---|---|---|
-| 0:00–0:15 | **Set up and choose** | Everyone has run `smoke_test.py --live` or is pairing with someone who has. One shared trace found. Complaint desk (or own idea, see `BRING_YOUR_OWN.md`), user and direction chosen — see "Make it yours" in the brief. |
-| 0:15–0:45 | **First working version** | Your agent runs on the `normal` test and saves a deliverable. Ugly is fine. |
-| 0:45–1:15 | **Test** | Run all three test cases (one Studio thread each), plus your own fourth test if you wrote one. Write down what broke and the thread IDs of the traces. Pick **one** weakness to fix. |
-| 1:15–1:40 | **Improve** | Change one thing (prompt, a check, a tool). Rerun the failing test. Keep the before and after traces. |
-| 1:40–1:50 | **Freeze and prepare** | Stop coding. Fill in `DEMO_TEMPLATE.md`. Open the output and both traces in tabs. |
-| 1:50–2:00 | **Buffer** | Spare time for a last rerun — or start demos early. |
+| 0:00–0:15 | **Set up** | Everyone has run `smoke_test.py --live` or is pairing with someone who has. Studio open, one trace found. |
+| 0:15–0:35 | **Baseline and track** | Run the unchanged agent on one test and note its time, tokens, model calls and result (from the trace). Pick **one** track from the brief (or your own idea, see `BRING_YOUR_OWN.md`) and decide what number or trace will show your improvement. |
+| 0:35–1:30 | **Build and measure** | Change the harness. Rerun the same test with the same request after each change and keep the traces. Small working steps beat one big change. |
+| 1:30–2:00 | **Judges circulate** | Keep a working version running. Judges come to your table: show the before/after numbers and traces (`DEMO_TEMPLATE.md`). Fix only what breaks. |
 
-Facilitator check-ins at 0:15, 0:45 and 1:15. If you are blocked for more than 10 minutes, ask.
+**Demos at 8:30.**
 
-**Scope rule:** one working end-to-end path beats extra features. Subagents, memory and deployment are not required and earn no points by themselves.
+Facilitator check-ins at 0:15, 0:35 and 1:00. If you are blocked for more than 10 minutes, ask.
+
+**Scope rule:** one working, measured improvement beats several half-finished ones. A technique (subagents, skills, middleware, memory) earns points only when the trace or numbers show what it changed.

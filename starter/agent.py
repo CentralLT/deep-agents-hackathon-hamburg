@@ -6,7 +6,7 @@
 
 It uses your personal sandbox (shared with Studio; it is never deleted here), streams the agent's
 tool calls, keeps the conversation going until you type `exit`, and after every turn downloads
-the conversation's output folder to outputs/<time>-<label>/.
+the conversation's output folder to outputs/<time>-<label>/ in the repo root.
 """
 import argparse
 import os
@@ -18,7 +18,7 @@ from deepagents import create_deep_agent                     # the agent harness
 from deepagents.backends.langsmith import LangSmithSandbox    # sandbox = file system + shell
 from langgraph.checkpoint.memory import InMemorySaver         # remembers the conversation
 
-from sandbox_setup import (INPUTS, download_outputs, ensure_setup, get_or_create_sandbox,
+from sandbox_setup import (INPUTS, LOCAL_OUTPUTS, download_outputs, ensure_setup, get_or_create_sandbox,
                            load_env, model_name, trace_location)
 from graph import system_prompt                               # same prompt as in Studio
 
@@ -44,7 +44,7 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("message", nargs="?", help="your first message (else: --task-file or prompt)")
     parser.add_argument("--inputs-test", metavar="FOLDER",
-                        help="test folder in inputs/: normal, missing-info, messy, or mine/<name>")
+                        help="test folder in inputs/: normal, missing-info, messy, large, or mine/<name>")
     parser.add_argument("--task-file", type=Path, help="read the first message from a file")
     parser.add_argument("--label", help="short name for this run, e.g. messy-v2")
     parser.add_argument("--team", default=os.environ.get("TEAM_NAME") or "team")
@@ -62,7 +62,7 @@ def main() -> None:
     thread_id = str(uuid.uuid4())
     agent = create_deep_agent(model=model_name(), system_prompt=system_prompt(thread_id),
                               backend=backend, checkpointer=InMemorySaver())
-    local_dir = HERE / "outputs" / f"{datetime.now():%H%M%S}-{label}"
+    local_dir = LOCAL_OUTPUTS / f"{datetime.now():%H%M%S}-{label}"
     print(f"Sandbox {backend.id}, thread {thread_id}. Type `exit` to stop.")
     print(f"Traces: {trace_location()}, runs named {team}:{label}:turn<n>.")
 
@@ -78,7 +78,7 @@ def main() -> None:
             print(f"Turn failed: {type(exc).__name__}: {exc}\nSend it again or type exit.")
         finally:                  # also on Ctrl-C: keep what the agent already wrote
             for path in download_outputs(backend, thread_id, local_dir):
-                print("  saved", path.relative_to(HERE))
+                print("  saved", path.relative_to(HERE.parent))
         text = input("\nyou> ")
 
 
@@ -86,4 +86,4 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        print("\nStopped. Your sandbox keeps running until it is idle; outputs are in outputs/.")
+        print("\nStopped. Your sandbox keeps running until it is idle; outputs are in ../outputs/ (repo root).")

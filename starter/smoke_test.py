@@ -70,6 +70,7 @@ def offline() -> None:
     for test in TESTS:
         names = sorted(p.name for p in (PACK_TESTS / test).glob("*") if p.is_file())
         check("complaints.csv" in names, f"inputs {test}: {', '.join(names) or 'missing'}")
+        check((PACK_TESTS.parent / "expected" / f"{test}.csv").exists(), f"expected tiers for {test} (score.py)")
     check("{output_dir}" in (HERE / "prompts" / "system.md").read_text(),
           "prompts/system.md has the {output_dir} placeholder")
 

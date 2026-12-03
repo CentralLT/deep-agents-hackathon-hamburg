@@ -22,18 +22,22 @@ from langsmith.sandbox import ResourceNotFoundError, SandboxClient, SandboxClien
 
 HERE = Path(__file__).resolve().parent
 PACK_TESTS = HERE.parent / "packs" / "d-complaint-desk" / "tests"
-TESTS = ("normal", "missing-info", "messy")
+TESTS = ("normal", "missing-info", "messy", "large")
 
 WORKSPACE = "/root/workspace"
-INPUTS = f"{WORKSPACE}/inputs"        # inputs/normal, inputs/missing-info, inputs/messy
+INPUTS = f"{WORKSPACE}/inputs"        # inputs/normal, inputs/missing-info, inputs/messy, inputs/large
 MY_INPUTS = f"{INPUTS}/mine"          # starter/my_inputs/<name>/ lands in inputs/mine/<name>/
 OUTPUTS = f"{WORKSPACE}/outputs"      # outputs/<thread_id>/ : one folder per conversation
 MARKER = f"{WORKSPACE}/.ready"        # exists once setup has run in this sandbox
+# Downloads go to <repo>/outputs/, OUTSIDE starter/: `langgraph dev` restarts when a .py file in
+# starter/ changes, and agents often save helper .py scripts with their outputs.
+LOCAL_OUTPUTS = HERE.parent / "outputs"
 
 LABELS = {"event": "hackathon-hamburg"}   # cleanup.py deletes every sandbox with this label
 IDLE_TTL_SECONDS = 15 * 60                # stop after 15 idle minutes (multiple of 60)
 DELETE_AFTER_STOP_SECONDS = 60 * 60       # delete one hour after it stopped
 DEFAULT_MODEL = "anthropic:claude-sonnet-5"
+MAX_FILES = 1000                          # download at most this many files per conversation
 
 
 def load_env() -> None:
@@ -103,7 +107,7 @@ def get_or_create_sandbox(client: SandboxClient | None = None):
 
 
 def upload_inputs(backend) -> None:
-    """Upload the three Complaint desk tests, plus your own files from starter/my_inputs/ if you have any.
+    """Upload the Complaint desk tests, plus your own files from starter/my_inputs/ if you have any.
     Your files go to inputs/mine/ so they never mix with (or overwrite) the Complaint desk files."""
     files = [(f"{INPUTS}/{test}/{f.name}", f.read_bytes())
              for test in TESTS for f in sorted((PACK_TESTS / test).iterdir()) if f.is_file()]
@@ -131,14 +135,15 @@ def ensure_setup(backend) -> bool:
 def download_outputs(backend, thread_id: str, local_dir: Path) -> list[Path]:
     """Copy outputs/<thread_id>/ from the sandbox to local_dir. Skips any path that leaves it."""
     remote = PurePosixPath(OUTPUTS) / thread_id
-    listing = backend.execute(f"find {remote} -type f -size -20480k 2>/dev/null | head -100")
+    listing = backend.execute(f"find {remote} -type f -size -20480k 2>/dev/null | head -{MAX_FILES}")
     paths = [p for p in (listing.output or "").splitlines() if p.startswith(f"{remote}/")]
     total = backend.execute(f"find {remote} -type f 2>/dev/null | wc -l").output or "0"
     if total.strip().isdigit() and int(total) > len(paths):
-        print(f"NOTE: {int(total) - len(paths)} file(s) not downloaded (only the first 100 files "
+        print(f"NOTE: {int(total) - len(paths)} file(s) not downloaded (only the first {MAX_FILES} files "
               f"under 20 MB are). They are still in the sandbox under {remote}/.")
     saved = []
-    for item in backend.download_files(paths) if paths else []:
+    items = [item for i in range(0, len(paths), 100) for item in backend.download_files(paths[i:i + 100])]
+    for item in items:
         rel = PurePosixPath(item.path).relative_to(remote)
         if item.content is None or rel.is_absolute() or ".." in rel.parts:
             continue

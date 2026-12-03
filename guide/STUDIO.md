@@ -20,7 +20,7 @@
 
 ## Get your files and traces
 - **Thread ID:** the agent's last message lists its files under `/root/workspace/outputs/<thread_id>/`. *Check in your Studio:* the thread list and the page URL may also show it.
-- **Files:** `uv run python pull_outputs.py <thread_id>` → `starter/outputs/<thread_id>/`.
+- **Files:** `uv run python pull_outputs.py <thread_id>` → `outputs/<thread_id>/` in the repo root. Score: `uv run python score.py <thread_id> <test> --trace`.
 - **Traces:** in Studio's **Trace** panel, or in LangSmith → **Tracing** → project **default** (runs named `complaint_desk`, thread ID in the metadata). Open two traces side by side for your before/after evidence.
 - Trace panel empty but the chat worked? See `TROUBLESHOOTING.md` (an agent ID in `.env`).
 

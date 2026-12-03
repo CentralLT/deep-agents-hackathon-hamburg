@@ -2,7 +2,8 @@
 
     uv run python pull_outputs.py <thread_id>      # thread ID: shown in Studio's thread list / URL
 
-Copies /root/workspace/outputs/<thread_id>/ to outputs/<thread_id>/.
+Copies /root/workspace/outputs/<thread_id>/ to outputs/<thread_id>/ in the repo root (outside starter/,
+so it never restarts `langgraph dev`).
 """
 import sys
 from pathlib import Path
@@ -10,7 +11,7 @@ from pathlib import Path
 from deepagents.backends.langsmith import LangSmithSandbox
 from langsmith.sandbox import ResourceNotFoundError, SandboxClient
 
-from sandbox_setup import download_outputs, load_env, sandbox_name
+from sandbox_setup import LOCAL_OUTPUTS, download_outputs, load_env, sandbox_name
 
 HERE = Path(__file__).resolve().parent
 
@@ -23,8 +24,8 @@ if __name__ == "__main__":
         sandbox = SandboxClient().get_sandbox(sandbox_name())
     except ResourceNotFoundError:
         sys.exit(f"No sandbox named {sandbox_name()}: it was deleted, so its files are gone.")
-    saved = download_outputs(LangSmithSandbox(sandbox=sandbox), thread_id, HERE / "outputs" / thread_id)
+    saved = download_outputs(LangSmithSandbox(sandbox=sandbox), thread_id, LOCAL_OUTPUTS / thread_id)
     for path in saved:
-        print("saved", path.relative_to(HERE))
+        print("saved", path.relative_to(HERE.parent))
     if not saved:
         print(f"No files in /root/workspace/outputs/{thread_id}/ (check the thread ID).")

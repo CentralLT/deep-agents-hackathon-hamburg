@@ -1,6 +1,6 @@
 # Example deliverable specification — Complaint desk
 
-The agent saves these files in the sandbox output folder (downloaded to `starter/outputs/`):
+The agent saves these files in the sandbox output folder (downloaded to `outputs/` in the repo root):
 
 1. **`briefing.md`** — at most one page:
    - **Scope line**: complaints received, included, set aside (and why), date range.
