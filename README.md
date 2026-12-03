@@ -42,7 +42,7 @@ guide/                      STUDIO (how to use Studio), SCHEDULE, ROLES, TROUBLE
 - The agent drafts; a human decides. Do not add a tool that really sends anything.
 
 ## Getting updates
-If the facilitator announces a fix: `git pull`, then `uv sync` (your own edits to `prompts/system.md` or `graph.py` may need a merge; commit them first). If you changed the test files in the sandbox, run `uv run python sandbox_setup.py` (in `starter/`) to upload them again.
+If the facilitator announces a fix: wait until no message is running (a pull that changes a `.py` file restarts `langgraph dev` and stops a running message), then `git pull` and `uv sync` (your own edits to `prompts/system.md` or `graph.py` may need a merge; commit them first). If you changed the test files in the sandbox, run `uv run python sandbox_setup.py` (in `starter/`) to upload them again.
 
 ## Data
 Northwind Bank, its policy, product terms and all complaint texts are fictional. The structured fields (product, issue, state, channel, company response) come from the public [CFPB Consumer Complaint Database](https://www.consumerfinance.gov/data-research/consumer-complaints/), with the company renamed and IDs and ZIP codes dropped.
