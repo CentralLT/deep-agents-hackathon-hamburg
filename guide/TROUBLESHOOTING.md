@@ -4,13 +4,13 @@ Start with `uv run python smoke_test.py` (in `starter/`). It names most problems
 
 ## Setup
 - [ ] **Import fails / version mismatch** → run `uv sync` in the repo root, and start every command with `uv run` (another active venv, e.g. from your IDE, is the usual cause). The uv warning `VIRTUAL_ENV=… does not match the project environment … will be ignored` is harmless: it means `uv run` is using the right environment.
-- [ ] **Python 3.10 or older** → `uv venv --python 3.13` and reinstall.
+- [ ] **Python 3.10 or older** → run `uv sync` from the repo root: uv installs Python 3.13 for this project.
 - [ ] **`LANGSMITH_API_KEY set` fails** → `.env` must be in `starter/`, named exactly `.env` (copy `.env.example`).
 - [ ] **Wrong region** → if your LangSmith workspace is not in the US region, set `LANGSMITH_ENDPOINT` in `.env`.
 - [ ] **401 from the model in `smoke_test.py` or `agent.py`** → a shell `ANTHROPIC_BASE_URL` beats the one in `.env` for these scripts (they print a WARNING). Run `unset ANTHROPIC_BASE_URL` and retry. (`langgraph dev` is the other way round: its `.env` wins.)
 
 ## Studio
-- [ ] **Studio cannot connect to the local server** → use Chrome (Safari blocks the connection to your laptop) and the address `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`. Still blocked? Stop the server and start `uv run langgraph dev --tunnel`.
+- [ ] **Studio cannot connect to the local server** → use Chrome (Safari blocks the connection to your laptop) and the address `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`. Still blocked? Stop the server and start `uv run langgraph dev --tunnel`; in Studio choose **Connect to a local server** and add the tunnel URL it prints.
 - [ ] **Studio's Trace view is empty although the chat worked** → your `.env` sets `LANGSMITH_AGENT_ID` / `LANGSMITH_AGENT_ENVIRONMENT`. Studio then cannot tell which project the trace is in. Remove both lines (or set `LANGSMITH_PROJECT` instead) and restart `uv run langgraph dev`. The traces themselves are in LangSmith → Tracing.
 - [ ] **The first message in a new sandbox takes up to a minute before anything happens** → that is the one-time install and upload. `uv run python smoke_test.py --live` does it in advance.
 - [ ] **My message just waits** → the local server runs one message at a time; it starts when the other thread's message is finished. To run several at once, restart it with `uv run langgraph dev --n-jobs-per-worker 4`.

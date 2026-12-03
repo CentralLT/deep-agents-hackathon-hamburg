@@ -47,7 +47,11 @@ def load_env() -> None:
         return
     for line in path.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.strip().partition("=")
-        key, value = key.strip().removeprefix("export ").strip(), value.strip().strip("\"'")
+        key, value = key.strip().removeprefix("export ").strip(), value.strip()
+        if value[:1] in ("'", '"'):
+            value = value[1:].split(value[0], 1)[0]          # quoted: up to the closing quote
+        else:
+            value = value.split(" #", 1)[0].strip()           # unquoted: drop a trailing # comment
         if not sep or key.startswith("#") or not value:
             continue
         if key not in os.environ:

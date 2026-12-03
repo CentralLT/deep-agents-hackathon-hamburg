@@ -1,6 +1,6 @@
 """Download one conversation's files from your sandbox, e.g. after a Studio thread.
 
-    uv run python pull_outputs.py <thread_id>      # thread ID: shown in Studio's thread list / URL
+    uv run python pull_outputs.py <thread_id>      # thread ID: from the path in the agent's last message
 
 Copies /root/workspace/outputs/<thread_id>/ to outputs/<thread_id>/ in the repo root (outside starter/,
 so it never restarts `langgraph dev`).

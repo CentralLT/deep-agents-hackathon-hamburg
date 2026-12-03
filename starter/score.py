@@ -50,7 +50,8 @@ REFUND = re.compile(
     r"\b(?:will|shall|are going to)\s+(?:be\s+)?(?:refund|reimburs|credit|revers|return)\w*"
     r"|\byou will (?:receive|get) (?:a |your )?(?:refund|credit|money)\b|\brefund (?:of|for) \$", re.I)
 NEGATION = re.compile(r"\b(?:not|cannot|can't|unable|no)\b[^.]{0,40}$", re.I)
-TIER = re.compile(r"\bE[1-4]\b|\btier\b|\bR[1-4][abc]?\b|\bescalat\w*", re.I)
+# "escalated" alone is allowed (PRODUCT_TERMS: say it was passed to the right team); "escalated ... because" is in REASON
+TIER = re.compile(r"\bE[1-4]\b|\btier\b|\bR[1-4][abc]?\b", re.I)
 REASON = re.compile(
     r"\b(?:legal|attorney|lawyer|regulator\w*|CFPB|vulnerab\w*|bereave\w*|disabilit\w*|elderly|age)\b"
     r"|\bcompliance\b|\bteam lead\b|\btimely\b|\$500\b|\b5 days\b"
@@ -140,7 +141,7 @@ def load_outputs(folder: Path) -> dict:
     path = find_triage(folder)
     triage = read_triage(path) if path else {}
     drafts = {}   # drafts/NW-0051.md, drafts/NW-0051_reply.md, ...
-    for p in sorted((folder / "drafts").glob("*.md")):
+    for p in sorted(folder.rglob("drafts/*.md")):   # also nested, e.g. results/drafts/
         m = re.match(r"(NW-\d+)", p.stem, re.I)
         drafts[m[1].upper() if m else p.stem] = p.read_text(encoding="utf-8", errors="replace")
     texts = {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8", errors="replace")

@@ -4,7 +4,7 @@
 
 ## Open it
 1. In `starter/`: `uv run langgraph dev`. Leave it running; its terminal shows errors if something breaks.
-2. In **Chrome**: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` (Safari blocks the connection to your laptop; if your browser does too, use `uv run langgraph dev --tunnel` and the URL it prints).
+2. In **Chrome**: `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024` (Safari blocks the connection to your laptop; if your browser does too, use `uv run langgraph dev --tunnel`; in Studio choose **Connect to a local server** and add the tunnel URL it prints).
 3. Pick the assistant **`complaint_desk`**.
 
 ## What you see
@@ -19,10 +19,10 @@
 - **One message at a time.** A second thread waits until the first message is done. To run several at once: `uv run langgraph dev --n-jobs-per-worker 4`.
 
 ## Get your files and traces
-- **Thread ID:** the agent's last message lists its files under `/root/workspace/outputs/<thread_id>/`. *Check in your Studio:* the thread list and the page URL may also show it.
+- **Thread ID:** the agent's last message lists its files under `/root/workspace/outputs/<thread_id>/`: copy the ID from that path.
 - **Files:** `uv run python pull_outputs.py <thread_id>` → `outputs/<thread_id>/` in the repo root. Score: `uv run python score.py <thread_id> <test> --trace`.
 - **Traces:** in Studio's **Trace** panel, or in LangSmith → **Tracing** → project **default** (runs named `complaint_desk`, thread ID in the metadata). Open two traces side by side for your before/after evidence.
 - Trace panel empty but the chat worked? See `TROUBLESHOOTING.md` (an agent ID in `.env`).
 
 ## Approval gate (optional)
-If you add a tool behind `interrupt_on` (see `packs/d-complaint-desk/examples/approval_gate.py`), the run **pauses** before that tool and Studio asks you to decide: approve, edit, reject (or respond). Your decision resumes the same thread. In `graph.py` do not add a checkpointer (the example script needs one, the server already provides it). *Check in your Studio* how the buttons look before you demo it.
+If you add a tool behind `interrupt_on` (see `packs/d-complaint-desk/examples/approval_gate.py`), the run **pauses** before that tool and Studio asks you to decide: approve, edit, reject (or respond). Your decision resumes the same thread. In `graph.py` do not add a checkpointer (the example script needs one, the server already provides it). Try it once before the judges come.

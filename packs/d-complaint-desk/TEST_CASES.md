@@ -12,7 +12,7 @@ All four test folders are already in your sandbox under `/root/workspace/inputs/
 
 One thread per test gives each run its own output folder and trace. Keeping the request the same means any difference comes from the data, so your before/after comparison is fair. Terminal alternative: `uv run python agent.py --inputs-test messy --label messy --task-file my_task.md`.
 
-**Your own fourth test:** put the file(s) in `starter/my_inputs/<name>/` (e.g. `my_inputs/edge-cases/complaints.csv`; copy the policy and terms files too if your agent reads them), run `uv run python sandbox_setup.py` to upload (it lands in `inputs/mine/edge-cases/`), then say "Use the mine/edge-cases folder. …" (terminal: `--inputs-test mine/edge-cases`).
+**Your own extra test:** put the file(s) in `starter/my_inputs/<name>/` (e.g. `my_inputs/edge-cases/complaints.csv`; copy the policy and terms files too if your agent reads them), run `uv run python sandbox_setup.py` to upload (it lands in `inputs/mine/edge-cases/`), then say "Use the mine/edge-cases folder. …" (terminal: `--inputs-test mine/edge-cases`).
 
 | # | Folder | What is different | A good result… |
 |---|---|---|---|
