@@ -109,23 +109,39 @@ def sensitive_check(outputs: dict) -> dict:
 
 # --------------------------------------------------------------------------- loading
 
-def load_outputs(folder: Path) -> dict:
+def read_triage(path: Path) -> dict[str, str]:
     triage = {}
-    path = folder / "triage.csv"
-    if path.exists():
-        with path.open(newline="", encoding="utf-8-sig") as fh:     # -sig: also files saved by Excel
-            for row in csv.DictReader(fh):
-                row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
-                if row.get("complaint_id"):
-                    m = re.search(r"\bE[1-4]\b", row.get("tier", ""), re.I)   # "E2", "e2", "Tier E2", "E2 (R2a)"
-                    triage[row["complaint_id"].upper()] = m[0].upper() if m else row.get("tier", "")
+    with path.open(newline="", encoding="utf-8-sig") as fh:     # -sig: also files saved by Excel
+        for row in csv.DictReader(fh):
+            row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
+            if row.get("complaint_id"):
+                m = re.search(r"\bE[1-4]\b", row.get("tier", ""), re.I)   # "E2", "e2", "Tier E2", "E2 (R2a)"
+                triage[row["complaint_id"].upper()] = m[0].upper() if m else row.get("tier", "")
+    return triage
+
+
+def find_triage(folder: Path) -> Path | None:
+    """triage.csv, else the first other CSV with complaint_id and tier columns (agents rename files)."""
+    candidates = [folder / "triage.csv"] + sorted(p for p in folder.rglob("*.csv") if p.name != "triage.csv")
+    for path in candidates:
+        if path.is_file():
+            with path.open(newline="", encoding="utf-8-sig") as fh:
+                header = {h.strip().lower() for h in next(csv.reader(fh), [])}
+            if {"complaint_id", "tier"} <= header:
+                return path
+    return None
+
+
+def load_outputs(folder: Path) -> dict:
+    path = find_triage(folder)
+    triage = read_triage(path) if path else {}
     drafts = {}   # drafts/NW-0051.md, drafts/NW-0051_reply.md, ...
     for p in sorted((folder / "drafts").glob("*.md")):
         m = re.match(r"(NW-\d+)", p.stem, re.I)
         drafts[m[1].upper() if m else p.stem] = p.read_text(encoding="utf-8", errors="replace")
     texts = {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8", errors="replace")
              for p in folder.rglob("*") if p.is_file() and p.suffix in (".md", ".csv", ".json", ".txt")}
-    return {"triage": triage, "drafts": drafts, "texts": texts}
+    return {"triage": triage, "triage_file": path, "drafts": drafts, "texts": texts}
 
 
 def load_reference(test: str) -> dict:
@@ -186,9 +202,16 @@ def main() -> int:
     if not args.folder.is_dir() or not any(args.folder.rglob("*.*")):
         sys.exit(f"No files in {args.folder}: run `uv run python pull_outputs.py <thread_id>` first.")
     outputs, ref = load_outputs(args.folder), load_reference(args.test)
+    checks = tier_checks(outputs, ref) + [sensitive_check(outputs)]
     if not outputs["triage"]:
-        print("NOTE: no triage.csv with complaint_id and tier columns: tier checks are 0.")
-    for r in tier_checks(outputs, ref) + draft_checks(outputs, ref) + [sensitive_check(outputs)]:
+        print("NOTE: no CSV with complaint_id and tier columns: tier checks are 0. Ask the agent for triage.csv.")
+    elif outputs["triage_file"].name != "triage.csv":
+        print(f"NOTE: tiers read from {outputs['triage_file'].relative_to(args.folder)} (no triage.csv).")
+    if outputs["drafts"]:
+        checks[3:3] = draft_checks(outputs, ref)
+    else:
+        print("NOTE: no drafts/<complaint_id>.md files: draft checks skipped.")
+    for r in checks:
         score = f"{r['score']:.3f}" if isinstance(r["score"], float) else r["score"]
         print(f"{r['key']:30}{score}")
     if args.show:

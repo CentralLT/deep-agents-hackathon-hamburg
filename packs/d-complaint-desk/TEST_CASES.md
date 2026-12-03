@@ -6,6 +6,10 @@ All four test folders are already in your sandbox under `/root/workspace/inputs/
 
 > Use the **messy** folder. *<your request, word for word the same as for normal>*
 
+**Baseline request** (use it for your first measurement; `score.py` expects these file names):
+
+> You are helping the Head of Customer Care at Northwind Bank prepare for Monday. Triage every complaint in complaints.csv under the escalation policy, then save to your output folder: 1. briefing.md (at most one page: scope, every E1/E2 escalation with its rule, themes with counts, data quality and limitations, recommended actions) 2. triage.csv (complaint_id, tier, rule, reason, amount_stated, days_stated) 3. summary.json (counts by tier, scope, data-quality counts) 4. drafts/<complaint_id>.md: a draft reply to the customer for every E1 and E2 complaint. Do not send anything.
+
 One thread per test gives each run its own output folder and trace. Keeping the request the same means any difference comes from the data, so your before/after comparison is fair. Terminal alternative: `uv run python agent.py --inputs-test messy --label messy --task-file my_task.md`.
 
 **Your own fourth test:** put the file(s) in `starter/my_inputs/<name>/` (e.g. `my_inputs/edge-cases/complaints.csv`; copy the policy and terms files too if your agent reads them), run `uv run python sandbox_setup.py` to upload (it lands in `inputs/mine/edge-cases/`), then say "Use the mine/edge-cases folder. …" (terminal: `--inputs-test mine/edge-cases`).
