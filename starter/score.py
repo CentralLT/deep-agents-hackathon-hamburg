@@ -121,15 +121,19 @@ def read_triage(path: Path) -> dict[str, str]:
 
 
 def find_triage(folder: Path) -> Path | None:
-    """triage.csv, else the first other CSV with complaint_id and tier columns (agents rename files)."""
-    candidates = [folder / "triage.csv"] + sorted(p for p in folder.rglob("*.csv") if p.name != "triage.csv")
-    for path in candidates:
-        if path.is_file():
-            with path.open(newline="", encoding="utf-8-sig") as fh:
-                header = {h.strip().lower() for h in next(csv.reader(fh), [])}
-            if {"complaint_id", "tier"} <= header:
-                return path
-    return None
+    """triage.csv, else the CSV with complaint_id and tier columns that covers the most complaints
+    (agents rename files, and a drafts CSV may hold only the E1/E2 rows)."""
+    if (folder / "triage.csv").is_file():
+        return folder / "triage.csv"
+    best, best_n = None, 0
+    for path in sorted(folder.rglob("*.csv")):
+        with path.open(newline="", encoding="utf-8-sig") as fh:
+            header = {h.strip().lower() for h in next(csv.reader(fh), [])}
+        if {"complaint_id", "tier"} <= header:
+            n = len(read_triage(path))
+            if n > best_n:
+                best, best_n = path, n
+    return best
 
 
 def load_outputs(folder: Path) -> dict:
