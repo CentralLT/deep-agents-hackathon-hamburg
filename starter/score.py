@@ -130,7 +130,7 @@ def find_triage(folder: Path) -> Path | None:
         with path.open(newline="", encoding="utf-8-sig") as fh:
             header = {h.strip().lower() for h in next(csv.reader(fh), [])}
         if {"complaint_id", "tier"} <= header:
-            n = len(read_triage(path))
+            n = len(read_triage(path)) + ("triage" in path.name.lower()) * 0.5   # a tie goes to *triage*.csv
             if n > best_n:
                 best, best_n = path, n
     return best
