@@ -1,9 +1,9 @@
 """LangChain tools that give the agent its database: a thin text layer over db.py.
 
 Building blocks
-- Six `@tool` functions: read the schema, read the workload, measure a query, try a change in a
-  sandbox that always rolls back, keep one index, and list the decisions so far. Their docstrings
-  are the agent's instructions.
+- Seven `@tool` functions: read the schema, read the workload, read sample rows, measure a query,
+  try a change in a sandbox that always rolls back, keep one index, and list the decisions so far.
+  Their docstrings are the agent's instructions.
 - Every trial and commit is recorded in the agent's own state (`TuningState.decisions`, see
   decisions.py). Code triages each trial into a verdict; db_commit_index only commits an index that
   an `accept` trial covers, then re-measures the query.
@@ -15,7 +15,8 @@ Building blocks
 Wire it into the agent (graph.py / agent.py):
 
     from db_tools import DB_TOOLS, TuningState
-    create_deep_agent(..., tools=DB_TOOLS, state_schema=TuningState)
+    create_deep_agent(..., tools=DB_TOOLS, state_schema=TuningState,
+                      interrupt_on={"db_commit_index": True})   # a human approves every commit
 
 Needs DATABASE_URL (starter/.env). The SQL safety checks live in db.py.
 """
@@ -35,7 +36,7 @@ from pglast.stream import RawStream
 
 import db
 import decisions
-from decisions import Verdict
+from decisions import Verdict, ms
 
 EVAL_DISABLED = os.environ.get("EVAL_DISABLED") == "1"
 
@@ -68,7 +69,7 @@ def _text_or_error(fn):
 
 def _measurement(m: db.Measurement) -> str:
     return (
-        f"median {m.median_ms:.1f} ms (min {m.min_ms:.1f}, max {m.max_ms:.1f}, {m.runs} runs), "
+        f"median {ms(m.median_ms)} ms (min {ms(m.min_ms)}, max {ms(m.max_ms)}, {m.runs} runs), "
         f"cost {m.total_cost:.1f}, buffers hit {m.shared_hit} read {m.shared_read}\n{m.plan}"
     )
 
@@ -94,13 +95,25 @@ def db_slow_queries(limit: int = 10) -> str:
     """List the workload's most expensive statements from pg_stat_statements, by total time.
 
     The query text is normalized: literals appear as $1, $2. Replace them with concrete, realistic
-    values before passing a query to db_explain or db_trial.
+    values (db_sample shows real ones) before passing a query to db_explain or db_trial.
     """
     lines = [
-        f"{i}. total {q.total_ms:.1f} ms, {q.calls} calls, mean {q.mean_ms:.2f} ms, {q.rows} rows\n   {q.query}"
+        f"{i}. total {q.total_ms:.1f} ms, {q.calls} calls, mean {ms(q.mean_ms)} ms, {q.rows} rows\n   {q.query}"
         for i, q in enumerate(db.slow_queries(limit), 1)
     ]
     return "\n".join(lines) or "no statements recorded yet"
+
+
+@tool
+@_text_or_error
+def db_sample(query: str, limit: int = 20) -> str:
+    """Show the first rows (default 20) of one plain SELECT, e.g. to find real values for $1 placeholders.
+
+    Nothing is changed in the database.
+    """
+    columns, rows = db.sample(query, limit)
+    lines = [" | ".join(columns)] + [" | ".join(str(v)[:80] for v in row) for row in rows]
+    return "\n".join(lines) + f"\n({len(rows)} rows)"
 
 
 @tool
@@ -116,15 +129,18 @@ def db_explain(query: str) -> str:
 
 @tool
 @_text_or_error
-def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite: str | None = None) -> Command:
+def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite: str | None = None,
+             others: list[str] | None = None) -> Command:
     """Try a change and compare it with the current state. Always rolls back: nothing sticks.
 
     Measures `query`, applies `changes` (non-unique `CREATE INDEX` statements), then measures
-    `rewrite` if given, else `query` again. With a rewrite it also checks that both return the same
-    rows (same_results). `query` and `rewrite` must be single plain SELECTs with concrete values (no
-    $1 placeholders). The first line is the verdict, decided by the harness: only `accept` can be
-    committed. Then both plans. If the result says the trial is inconclusive, retry later. Use
-    db_commit_index to keep an index that was accepted.
+    `rewrite` if given, else `query` again. Pass every other workload SELECT, with concrete values,
+    as `others`. Each is measured before the changes and again after them. The harness rejects a win
+    that slows another query. With a rewrite it also checks that both return the same rows
+    (same_results). `query`, `rewrite`, and each entry of `others` must be single plain SELECTs with
+    concrete values (no $1 placeholders). The first line is the verdict, decided by the harness: only
+    `accept` can be committed. Then both plans, then one line per other query. If the result says the
+    trial is inconclusive, retry later. Use db_commit_index to keep an index that was accepted.
     """
     event = {"step": "trial", "call_id": runtime.tool_call_id, "kind": None, "query": query,
              "changes": list(changes), "rewrite": rewrite, "numbers": None}
@@ -139,23 +155,28 @@ def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite:
     event["kind"] = k.value
     try:
         event["changes"] = [_canonical(c) for c in changes]
-        t = db.trial(query, changes, rewrite)
+        t = db.trial(query, changes, rewrite, others=others or [])
     except (db.UnsafeSQL, db.TrialInconclusive, psycopg.Error) as exc:
         return invalid(str(exc).strip() or type(exc).__name__)
     n: decisions.Numbers = {
         "baseline_ms": t.baseline.median_ms, "baseline_min_ms": t.baseline.min_ms, "baseline_max_ms": t.baseline.max_ms,
         "candidate_ms": t.candidate.median_ms, "candidate_min_ms": t.candidate.min_ms,
-        "candidate_max_ms": t.candidate.max_ms, "same_results": t.same_results,
+        "candidate_max_ms": t.candidate.max_ms, "same_results": t.same_results, "result_rows": t.result_rows,
+        "regressions": [{"query": o.query, "before_ms": o.before.median_ms, "before_min_ms": o.before.min_ms,
+                         "before_max_ms": o.before.max_ms, "after_ms": o.after.median_ms,
+                         "after_min_ms": o.after.min_ms, "after_max_ms": o.after.max_ms} for o in t.others],
     }
     verdict = Verdict.ACCEPT if EVAL_DISABLED else decisions.triage(n)
     why = "evaluation disabled" if EVAL_DISABLED else decisions.reason(verdict, n)
     event.update(numbers=n, verdict=verdict.value, reason=why)
     same = "n/a" if t.same_results is None else str(t.same_results).lower()
     head = f"{verdict.value}: {why}" + ("" if verdict == Verdict.ACCEPT else "\nonly `accept` can be committed")
+    other_lines = "".join(
+        f"\nother {ms(o.before.median_ms)} -> {ms(o.after.median_ms)} ms  {o.query}" for o in t.others)
     return _record(runtime, event, (
-        f"{head}\n\nspeedup {t.speedup:.1f}x (baseline {t.baseline.median_ms:.1f} ms, candidate "
-        f"{t.candidate.median_ms:.1f} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
-        f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}"))
+        f"{head}\n\nspeedup {t.speedup:.2f}x (baseline {ms(t.baseline.median_ms)} ms, candidate "
+        f"{ms(t.candidate.median_ms)} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
+        f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}{other_lines}"))
 
 
 @tool
@@ -183,8 +204,8 @@ def db_commit_index(statement: str, runtime: ToolRuntime) -> Command | str:
     base = trial["numbers"]["baseline_ms"]
     held = base / max(post_ms, 1e-6) >= decisions.MIN_SPEEDUP
     return _record(runtime, event, (
-        f"committed: {canonical}\npost-commit {post_ms:.1f} ms, {base / max(post_ms, 1e-6):.2f}x vs the trial "
-        f"baseline {base:.1f} ms: {'held' if held else 'did not hold'}"))
+        f"committed: {canonical}\npost-commit {ms(post_ms)} ms, {base / max(post_ms, 1e-6):.2f}x vs the trial "
+        f"baseline {ms(base)} ms: {'held' if held else 'did not hold'}"))
 
 
 @tool
@@ -196,4 +217,4 @@ def db_decisions(runtime: ToolRuntime) -> str:
     return decisions.report(runtime.state.get("decisions", []))
 
 
-DB_TOOLS = [db_schema, db_slow_queries, db_explain, db_trial, db_commit_index, db_decisions]
+DB_TOOLS = [db_schema, db_slow_queries, db_sample, db_explain, db_trial, db_commit_index, db_decisions]

@@ -2,9 +2,10 @@
 
 Building blocks (plain functions, no state: every call opens its own connection)
 - Read: `schema()` lists tables, columns and indexes. `slow_queries()` reads pg_stat_statements.
+  `sample(query)` returns a few rows, e.g. to find real values for a query's $1 placeholders.
 - Measure: `explain(query)` runs EXPLAIN ANALYZE (1 warm-up + N runs) and always rolls back.
-- Try: `trial(query, changes, rewrite)` measures a query before and after a change, in ONE
-  transaction that always rolls back, so nothing the agent tries ever sticks.
+- Try: `trial(query, changes, rewrite, others)` measures the target and each other query before
+  and after a change, in ONE transaction that always rolls back, so nothing the agent tries ever sticks.
 - Keep: `commit_index(statement)` applies one CREATE INDEX for real. The only write there is.
 - Guard: every statement from the agent goes through `_guard` first. It parses the SQL with
   pglast and allows exactly one statement of an allowed kind (see ALLOWED). Without it,
@@ -14,7 +15,6 @@ Needs DATABASE_URL (set it in starter/.env). LangChain tools that wrap this: db_
 """
 from __future__ import annotations
 
-import json
 import os
 import statistics
 from contextlib import contextmanager
@@ -78,10 +78,19 @@ class Measurement:
 
 
 @dataclass(frozen=True)
+class Other:
+    query: str           # another workload SELECT, measured on both sides of the change
+    before: Measurement
+    after: Measurement
+
+
+@dataclass(frozen=True)
 class Trial:
     baseline: Measurement
     candidate: Measurement
     same_results: bool | None   # None when there is no rewrite
+    result_rows: int | None     # rows `query` returned in the same_results check; 0 proves nothing
+    others: tuple[Other, ...] = ()
 
     @property
     def speedup(self) -> float:
@@ -191,7 +200,7 @@ def _render(node: dict, depth: int = 0) -> list[str]:
     if "Index Name" in node:
         head += f" using {node['Index Name']}"
     if "Relation Name" in node:
-        head += f" on {node.get('Schema', 'public')}.{node['Relation Name']}"
+        head += f" on {node['Schema']}.{node['Relation Name']}"
     head += f"  (actual rows={node.get('Actual Rows', 0)} x loops={node.get('Actual Loops', 1)}, time={node.get('Actual Total Time', 0)} ms)"
     pad = "  " * depth
     lines = [pad + head]
@@ -205,11 +214,10 @@ def _render(node: dict, depth: int = 0) -> list[str]:
 
 def _measure(conn: psycopg.Connection, query: str, runs: int) -> Measurement:
     """1 warm-up + `runs` EXPLAIN ANALYZE runs inside the caller's transaction."""
-    sql = f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)\n{_text(query)}"
+    sql = f"EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON)\n{_text(query)}"  # VERBOSE: real schema names
 
     def one() -> dict:
-        (doc,) = conn.execute(sql).fetchone()
-        return (json.loads(doc) if isinstance(doc, str) else doc)[0]
+        return conn.execute(sql).fetchone()[0][0]
 
     one()
     results = sorted((one() for _ in range(runs)), key=lambda r: r["Execution Time"])
@@ -242,6 +250,18 @@ def explain(query: str, runs: int = 5) -> Measurement:
             conn.rollback()
 
 
+def sample(query: str, limit: int = 20) -> tuple[list[str], list[tuple]]:
+    """Column names and the first `limit` rows of one SELECT. Always rolls back."""
+    _guard(query, "query")
+    with connect() as conn:
+        try:
+            _sandbox(conn)
+            cur = conn.execute(f"SELECT * FROM (\n{_text(query)}\n) t LIMIT {int(limit)}")
+            return [c.name for c in cur.description], cur.fetchall()
+        finally:
+            conn.rollback()
+
+
 def _fingerprint(conn: psycopg.Connection, query: str) -> tuple:
     """Row count and an order-independent hash of the result set, computed server-side."""
     return conn.execute(
@@ -262,27 +282,36 @@ def _check_indexes_usable(conn: psycopg.Connection) -> None:
         )
 
 
-def trial(query: str, changes: tuple[str, ...] | list[str] = (), rewrite: str | None = None, runs: int = 5) -> Trial:
+def trial(query: str, changes: tuple[str, ...] | list[str] = (), rewrite: str | None = None, runs: int = 5,
+          others: tuple[str, ...] | list[str] = ()) -> Trial:
     """Measure `query`, apply `changes` (CREATE INDEX statements), measure `rewrite or query`.
 
     One transaction that always rolls back. With a rewrite, also checks it returns the same rows.
+    Each query in `others` is measured once before the changes and once after them.
     """
     _guard(query, "query")
     if rewrite is not None:
         _guard(rewrite, "query")
     for change in changes:
         _guard(change, "change")
+    for other in others:
+        _guard(other, "query")
     with connect() as conn:
         try:
             _sandbox(conn)
             baseline = _measure(conn, query, runs)
+            befores = [_measure(conn, other, runs) for other in others]
             for change in changes:
                 conn.execute(_text(change))
             if changes:
                 _check_indexes_usable(conn)
             candidate = _measure(conn, rewrite or query, runs)
-            same = None if rewrite is None else _fingerprint(conn, query) == _fingerprint(conn, rewrite)
-            return Trial(baseline, candidate, same)
+            afters = [_measure(conn, other, runs) for other in others]
+            compared = tuple(Other(sql, before, after) for sql, before, after in zip(others, befores, afters, strict=True))
+            if rewrite is None:
+                return Trial(baseline, candidate, None, None, compared)
+            original = _fingerprint(conn, query)
+            return Trial(baseline, candidate, original == _fingerprint(conn, rewrite), original[0], compared)
         finally:
             conn.rollback()
 

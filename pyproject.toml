@@ -12,8 +12,8 @@ dependencies = [
     "langgraph-api==0.19.1",          # pinned to the tested server version
     "langgraph-api-core-bin==0.19.1",
     "langchain-openai==1.8.5",        # openai:* models; deepagents already brings anthropic and google_genai
-    "psycopg[binary]==3.3.9",   # Postgres driver for starter/db.py,
-    "pglast==8.9",                 # SQL parser: the guard in starter/db.py,
+    "psycopg[binary]==3.3.9",         # Postgres driver for starter/db.py
+    "pglast==8.9",                    # SQL parser: the guard in starter/db.py
 ]
 # Another provider? `uv add langchain-fireworks` (or -openrouter, -ollama, -groq, -mistralai).
 
