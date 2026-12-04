@@ -115,19 +115,15 @@ def run() -> None:
         "db_schema": db_tools.db_schema.invoke({}),
         "db_slow_queries": db_tools.db_slow_queries.invoke({"limit": 3}),
         "db_explain": db_tools.db_explain.invoke({"query": QUERY}),
-        "db_trial": db_tools.db_trial.invoke({"query": QUERY, "changes": [INDEX]}),
-        "db_commit_index": db_tools.db_commit_index.invoke({"statement": INDEX}),
     }
-    check(all(isinstance(v, str) and v and not v.startswith("ERROR") for v in out.values())
-          and out["db_trial"].startswith("speedup "), "7. each tool returns text")
-    print("     " + out["db_trial"].splitlines()[0])
+    check(all(isinstance(v, str) and v and not v.startswith("ERROR") for v in out.values()),
+          "7. each read tool returns text (db_trial and db_commit_index need agent state: decisions_smoke_test.py)")
     errors = [
-        db_tools.db_trial.invoke({"query": "SELECT 1; DROP TABLE x"}),
         db_tools.db_explain.invoke({"query": "SELEC nonsense"}),
         db_tools.db_explain.invoke({"query": f"SELECT * FROM {SCHEMA}.missing"}),
     ]
     check(all(e.startswith("ERROR:") for e in errors), f"7. failures come back as ERROR text: {errors[0]!r}")
-    check(len(db_tools.DB_TOOLS) == 5, "7. DB_TOOLS lists 5 tools")
+    check(len(db_tools.DB_TOOLS) == 6, "7. DB_TOOLS lists 6 tools")
 
     held_query = f"SELECT id FROM {HELD} WHERE k = 123"
     holder = psycopg.connect(os.environ["DATABASE_URL"])
@@ -139,8 +135,6 @@ def run() -> None:
             conn.commit()
         check(raises(db.TrialInconclusive, db.trial, held_query, changes=[f"CREATE INDEX held_k_idx ON {HELD} (k)"]),
               "8. trial raises TrialInconclusive when an old transaction hides the new index")
-        msg = db_tools.db_trial.invoke({"query": held_query, "changes": [f"CREATE INDEX held_k_idx ON {HELD} (k)"]})
-        check(msg.startswith("ERROR:"), "8. the tool returns it as ERROR text")
     finally:
         holder.close()
 
