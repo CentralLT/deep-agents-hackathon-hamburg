@@ -130,9 +130,8 @@ def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite:
              "changes": list(changes), "rewrite": rewrite, "numbers": None}
 
     def invalid(why: str) -> Command:
-        verdict = Verdict.INVALID
-        event.update(verdict=verdict.value, reason=why)
-        return _record(runtime, event, f"{verdict.value}: {why}\nonly `accept` can be committed")
+        event.update(verdict=Verdict.INVALID.value, reason=why)
+        return _record(runtime, event, f"{Verdict.INVALID.value}: {why}\nonly `accept` can be committed")
 
     k = decisions.kind(changes, rewrite)
     if k is None:

@@ -106,13 +106,10 @@ def reason(verdict: Verdict, n: Numbers) -> str:
 
 # ---- check ----------------------------------------------------------------------------------
 
-def _trials(ledger: list[dict]) -> list[dict]:
-    return [e for e in ledger if e["step"] == "trial"]
-
-
-def _label(ledger: list[dict], call_id: str) -> str:
-    ids = [t["call_id"] for t in _trials(ledger)]
-    return f"D{ids.index(call_id) + 1}" if call_id in ids else f"unknown trial {call_id}"
+def _labels(ledger: list[dict]) -> dict[str, str]:
+    """Trial call_id -> D1, D2, ... in ledger order."""
+    trials = [e["call_id"] for e in ledger if e["step"] == "trial"]
+    return {call_id: f"D{i}" for i, call_id in enumerate(trials, 1)}
 
 
 def _held(trial: dict, commit: dict) -> bool:
@@ -121,11 +118,12 @@ def _held(trial: dict, commit: dict) -> bool:
 
 def check(ledger: list[dict]) -> list[str]:
     """Recompute every step from its raw numbers. An empty list means every step checks out."""
+    labels = _labels(ledger)
     problems: list[str] = []
     seen: dict[str, dict] = {}
-    for i, e in enumerate(ledger):
+    for e in ledger:
         if e["step"] == "trial":
-            label = f"D{len(_trials(ledger[:i])) + 1}"
+            label = labels[e["call_id"]]
             n = e["numbers"]
             if n is not None:
                 again = triage(n)
@@ -140,10 +138,10 @@ def check(ledger: list[dict]) -> list[str]:
             if t is None:
                 problems.append(f"commit {e['call_id']}: rests on a trial that is not earlier in the ledger ({e['trial']})")
                 continue
-            label = _label(ledger, t["call_id"])
-            if t["numbers"] is None or triage(t["numbers"]) != Verdict.ACCEPT:
-                problems.append(f"commit of {label}: the trial does not recompute to `{Verdict.ACCEPT}`"
-                                + (f" (it is `{triage(t['numbers'])}`, speedup {speedup(t['numbers']):.2f}x)" if t["numbers"] else ""))
+            label = labels[t["call_id"]]
+            again = triage(t["numbers"]) if t["numbers"] else Verdict.INVALID
+            if again != Verdict.ACCEPT:
+                problems.append(f"commit of {label}: the trial recomputes to `{again}`, not `{Verdict.ACCEPT}`")
             if e["statement"] not in t["changes"]:
                 problems.append(f"commit of {label}: `{e['statement']}` is not one of the trial's changes")
             if t["numbers"] is not None and not _held(t, e):
@@ -180,7 +178,9 @@ def _category(t: dict, committed: bool) -> str:
 def report(ledger: list[dict]) -> str:
     commits = {e["trial"]: e for e in ledger if e["step"] == "commit"}
     rows: dict[str, list[str]] = {}
-    for i, t in enumerate(_trials(ledger), 1):
+    labels = _labels(ledger)
+    for t in (e for e in ledger if e["step"] == "trial"):
+        label = labels[t["call_id"]]
         n = t["numbers"]
         change = _short("; ".join(t["changes"]) or t["rewrite"] or "-")
         nums = f"{n['baseline_ms']:.1f} -> {n['candidate_ms']:.1f}" if n else "-"
@@ -191,7 +191,7 @@ def report(ledger: list[dict]) -> str:
             post = "not measured" if c["post_ms"] is None else f"{c['post_ms']:.1f} ms"
             why += f"; committed, post-commit {post}, {'held' if _held(t, c) else 'did not hold'}"
         rows.setdefault(_category(t, c is not None), []).append(
-            f"| D{i} | {t['kind'] or '-'} | {change} | {nums} | {fast} | {_short(why, 140)} |")
+            f"| {label} | {t['kind'] or '-'} | {change} | {nums} | {fast} | {_short(why, 140)} |")
     out = ["# Decisions"]
     for section in SECTIONS:
         if section in rows:
@@ -199,7 +199,6 @@ def report(ledger: list[dict]) -> str:
                     "| # | kind | change | ms (baseline -> candidate) | speedup | reason |",
                     "|---|---|---|---|---|---|", *rows[section]]
     problems = check(ledger)
-    steps = len(ledger)
     out += ["", "## Verification", "",
-            f"all {steps} steps check out" if not problems else "\n".join(f"- {p}" for p in problems)]
+            "\n".join(f"- {p}" for p in problems) or f"all {len(ledger)} steps check out"]
     return "\n".join(out)
