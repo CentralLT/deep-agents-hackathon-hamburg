@@ -58,7 +58,9 @@ def _upload_pg_run(backend):
             import re as _re
             m = _re.search(r"^NEON_DB_URL=(.+)$", env.read_text(encoding="utf-8"), _re.M)
             if m:
-                files.append(("/root/workspace/pg_run.env", f"NEON_DB_URL={m.group(1).strip()}\n".encode()))
+                # outside the agent workspace, 600 perms; residual: the sandbox user is root
+                files.append(("/root/pg_run.env", f"NEON_DB_URL={m.group(1).strip()}\n".encode()))
         backend.upload_files(files)
+        backend.execute("chmod 600 /root/pg_run.env 2>/dev/null")
     except Exception as exc:  # noqa: BLE001 - never block the agent on this
         print("WARNING: could not upload pg_run.py:", exc)
