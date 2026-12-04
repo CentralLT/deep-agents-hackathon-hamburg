@@ -1,49 +1,47 @@
-# pgopt demo seed
+# Shop demo
 
-Deterministic PostgreSQL commerce dataset for query-optimisation demos: 12
-tables, ~1.4M rows (100k orders), 16 labelled read-only queries and
-`pg_stat_statements`-based measurement.
+A small shop database for the tuning agents. Six tables, a few thousand
+rows, and six named statements in `shop.workload`. Each statement carries
+a `shop workload: <name>` comment so `pg_stat_statements` can tell it from
+other activity.
+
+`shop.workload.weight` is how many times a measurement run executes that
+statement. The log statement inserts 400 rows with fixed ids. A measurement
+run rolls that insert back, so the next run sees the same rows.
 
 ## Contents
 
 | Path | Purpose |
 |------|---------|
-| `00_bootstrap.sql` | `pg_stat_statements`, `commerce` schema, 12 tables, 100k-order seed, indexes, `ANALYZE`. One transaction, additive only. |
-| `10_verify.sql` | Read-only row counts, footprint, distributions and consistency checks. |
-| `workload/q*.sql` | 16 individual workload queries, each runnable on its own. |
-| `workload/replay.sql` | The same queries concatenated into one 199-statement replay. |
-| `stats/workload_stats.sql` | Per-query calls and timings, sorted by cumulative execution time. |
-| `stats/workload_totals.sql` | One-line workload totals for baseline comparisons. |
+| `00_bootstrap.sql` | `pg_stat_statements`, `shop` schema, tables, seed, `ANALYZE`. |
+| `10_verify.sql` | Read-only counts and consistency checks. |
+| `workload/q_*.sql` | One file per workload statement. |
+| `workload/replay.sql` | Every statement once, then a rollback. |
+| `stats/workload_stats.sql` | Per-statement calls and timings. |
+| `stats/workload_totals.sql` | One-line totals. |
 
 ## Requirements
 
-- PostgreSQL 15 or newer with `pg_stat_statements` available; the bootstrap
-  creates the extension if it is missing.
-- No other dependencies: plain SQL, no psql meta-commands, no bind parameters.
+- PostgreSQL 15 or newer with `pg_stat_statements` available. The bootstrap
+  creates the extension when it is missing.
+- Plain SQL. No psql meta-commands and no bind parameters.
 
 ## Run
-
-From the repository root, against an empty database:
 
 ```bash
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f seed/00_bootstrap.sql
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f seed/10_verify.sql
 psql "$DATABASE_URL" -X -q -o /dev/null -v ON_ERROR_STOP=1 -f seed/workload/replay.sql
 psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f seed/stats/workload_stats.sql
-psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f seed/stats/workload_totals.sql
 ```
-
-The SQL files are byte-for-byte copies from the pgopt source, so their header
-comments still reference the original `sql/...` paths.
 
 ## Expected results
 
-- Bootstrap succeeds on an empty database (~2-5 minutes, ~250-400 MB including
-  indexes); re-running it on the same database fails with
-  `commerce schema already exists; refusing to re-seed`.
-- `10_verify.sql` reports 12 tables, `orders = 100000`, ~12k customers, ~4k
-  products, ~221k order items, ~111k payment attempts, ~85k fulfillments, ~5.2k
-  refunds, ~460k order events and ~390k inventory movements. The consistency
-  block must be all zeroes.
-- After the replay, `workload_stats.sql` returns 16 rows (one per query) with
-  199 total calls; `workload_totals.sql` returns one row with 199 calls.
+- Bootstrap succeeds on a database that has no `shop` schema. Running it
+  again fails with `shop schema already exists; refusing to re-seed`.
+- `10_verify.sql` reports `commerce_schemas = 0`, `shop_schemas = 1`,
+  `customers = 2000`, `orders = 5000`, `order_items = 8000`,
+  `reviews = 2500`, `tickets = 3000`, `ticket_events = 2000`,
+  `workload = 6`. The consistency line is all zeroes.
+- After the replay, `ticket_events` is still 2000, because the replay
+  rolls back. `workload_stats.sql` lists the six labels.

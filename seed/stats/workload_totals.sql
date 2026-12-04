@@ -1,7 +1,6 @@
--- pgopt - one-line totals for the demo workload (baseline vs. after a change)
+-- One-line totals for the shop workload.
 --
--- Usage:
---   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f sql/stats/workload_totals.sql
+--   psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f seed/stats/workload_totals.sql
 
 SELECT
     count(*) AS distinct_statements,
@@ -11,4 +10,4 @@ SELECT
     sum(s.rows) AS rows_returned,
     sum(s.shared_blks_hit + s.shared_blks_read) AS shared_blocks
 FROM pg_stat_statements s
-WHERE s.query LIKE '%pgopt workload:%';
+WHERE s.query LIKE '%shop workload:%';
