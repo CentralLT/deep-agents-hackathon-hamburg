@@ -249,7 +249,7 @@ def apply_cmd(ddl):
 
 def restore_sql_for(ddl):
     # only index DDL is allowed through; extract the index name with the CREATE INDEX grammar
-    m = re.search(r"create\s+(unique\s+)?index\s+(?:if\s+not\s+exists\s+)?(?P<name>\"?[\w.$]+\"?)", ddl, re.I)
+    m = re.match(r"create\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(?P<name>\"?[\w.$]+\"?)", ddl.strip(), re.I)
     if not m:
         return None  # unparseable: rollback refuses rather than silently no-oping
     return "drop index if exists " + m.group("name")
@@ -260,13 +260,20 @@ def accept_cmd(qid, change_id, broken=False):
     if broken:
         snaps = _load(SNAPSHOTS, [])
         change = next((s for s in snaps if s["change_id"] == change_id), None)
+        if not change or change.get("outcome") != "applied" or qid not in _load(BASELINE, {}):
+            print(json.dumps({"ok": False, "error": "broken mode still requires a real applied change_id and a valid qid"}))
+            return
         acc = _load(ACCEPTED, {})
+        if qid in acc:
+            print(json.dumps({"ok": False, "error": "qid already accepted (even unverified) - never overwrite a record"}))
+            return
         if len(acc) >= BUDGET:
             print(json.dumps({"ok": False, "error": "budget reached"}))
             return
-        acc[qid] = {"change_id": change_id, "ddl": change["ddl"] if change else None,
-                    "unverified": True, "accepted_at": time.time()}
+        acc[qid] = {"change_id": change_id, "ddl": change["ddl"], "unverified": True, "accepted_at": time.time()}
         _dump(ACCEPTED, acc)
+        snaps[snaps.index(change)]["outcome"] = "accepted_unverified"
+        _dump(SNAPSHOTS, snaps)
         print(json.dumps({"ok": True, "accepted": {qid: acc[qid]},
                           "warning": "BROKEN MODE: accepted without measurement - report marks this"}))
         return
@@ -298,6 +305,9 @@ def accept_cmd(qid, change_id, broken=False):
         print(json.dumps({"ok": False, "error": "regression on other queries: %s - refused (rollback advised)" % regressions}))
         return
     acc = _load(ACCEPTED, {})
+    if qid in acc:
+        print(json.dumps({"ok": False, "error": "qid already accepted - never overwrite a record"}))
+        return
     if len(acc) >= BUDGET:
         print(json.dumps({"ok": False, "error": "budget of %d accepted changes reached - run report" % BUDGET}))
         return
