@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "langchain-managed-deep-agents": {
+      "commit": "6c72e573fe8b45edf8f14141811cea6b23a331d2",
+      "computedHash": "9b3ced35a71778bb7b9e8f7edeee772233f80dc09d3bdf737b8a37f06860e45a",
+      "skillPath": "skills/langchain-managed-deep-agents/SKILL.md",
+      "source": "langchain-ai/langchain-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
