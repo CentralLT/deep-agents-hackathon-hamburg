@@ -62,8 +62,15 @@ def load_env() -> None:
                   "If you get a 401, run `unset ANTHROPIC_BASE_URL` and try again.")
 
 
-def model_name() -> str:
-    return os.environ.get("DEEPAGENT_MODEL", DEFAULT_MODEL)
+def model_name():
+    raw = os.environ.get("DEEPAGENT_MODEL", DEFAULT_MODEL)
+    # OpenAI-compatible gateways (e.g. Nebius Token Factory) have no Responses API:
+    # force the classic chat-completions path when a custom base URL is set.
+    if raw.startswith("openai:") and os.environ.get("OPENAI_BASE_URL"):
+        from langchain_openai import ChatOpenAI
+        return ChatOpenAI(model=raw.split(":", 1)[1], api_key=os.environ.get("OPENAI_API_KEY"),
+                          base_url=os.environ["OPENAI_BASE_URL"], use_responses_api=False)
+    return raw
 
 
 def trace_location() -> str:

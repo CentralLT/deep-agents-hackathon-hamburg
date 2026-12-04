@@ -20,13 +20,16 @@ BASELINE = STATE + "/before.json"
 ACCEPTED = STATE + "/accepted.json"
 SNAPSHOTS = STATE + "/snapshots.json"
 DB = "postgres://postgres:postgres@127.0.0.1:5432/northwind"
-# operator-provided remote DB (e.g. Neon): /root/workspace/pg_run.env holds NEON_DB_URL=...
-# uploaded by graph.py from the laptop's .env; the agent never sees this file's origin.
+# operator-provided remote DB: /root/pg_run.env holds NEON_DB_URL (uploaded by graph.py, 600 perms).
+# Residual risk (accepted for this demo): the sandbox user is root and can read that file; the
+# real gate is the human approval on apply_change plus rotating the credential after the hackathon.
 try:
-    with open("/root/workspace/pg_run.env") as f:
+    with open("/root/pg_run.env") as f:
         for line in f:
             if line.startswith("NEON_DB_URL="):
-                DB = line.strip().split("=", 1)[1]
+                url = line.strip().split("=", 1)[1]
+                if re.search(r"@[^/]*\.neon\.tech/", url):  # operator allowlist: Neon only
+                    DB = url
                 break
 except OSError:
     pass
