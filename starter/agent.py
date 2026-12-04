@@ -18,6 +18,7 @@ from deepagents import create_deep_agent                     # the agent harness
 from deepagents.backends.langsmith import LangSmithSandbox    # sandbox = file system + shell
 from langgraph.checkpoint.memory import InMemorySaver         # remembers the conversation
 
+from db_tools import DB_TOOLS, TuningState
 from sandbox_setup import (INPUTS, LOCAL_OUTPUTS, download_outputs, ensure_setup, get_or_create_sandbox,
                            load_env, model_name, trace_location)
 from graph import system_prompt                               # same prompt as in Studio
@@ -61,7 +62,9 @@ def main() -> None:
     ensure_setup(backend)
     thread_id = str(uuid.uuid4())
     agent = create_deep_agent(model=model_name(), system_prompt=system_prompt(thread_id),
-                              backend=backend, checkpointer=InMemorySaver())
+                              backend=backend, tools=DB_TOOLS, state_schema=TuningState,
+                              interrupt_on={"db_commit_index": True},
+                              checkpointer=InMemorySaver())
     local_dir = LOCAL_OUTPUTS / f"{datetime.now():%H%M%S}-{label}"
     print(f"Sandbox {backend.id}, thread {thread_id}. Type `exit` to stop.")
     print(f"Traces: {trace_location()}, runs named {team}:{label}:turn<n>.")

@@ -16,7 +16,7 @@ from deepagents.backends.langsmith import LangSmithSandbox    # sandbox = file s
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
 
-from pg_tools import make_pg_tools
+from db_tools import DB_TOOLS, TuningState
 from sandbox_setup import INPUTS, OUTPUTS, ensure_setup, get_or_create_sandbox, model_name
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "system.md"
@@ -37,30 +37,16 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     sandbox = await asyncio.to_thread(get_or_create_sandbox)
     backend = LangSmithSandbox(sandbox=sandbox)
     await asyncio.to_thread(ensure_setup, backend)            # no-op once the sandbox is set up
-    # upload the harness core so the sandbox always runs the current version
-    await asyncio.to_thread(_upload_pg_run, backend)
     return create_deep_agent(
         model=model_name(),                                   # DEEPAGENT_MODEL in .env, or the default
         system_prompt=system_prompt(thread_id),
         backend=backend,                                      # gives the agent file tools + `execute`
-        tools=make_pg_tools(backend),                         # DB tuning tools, run in the sandbox
-        interrupt_on={"apply_change": True},                  # human approves before anything is applied
+        tools=DB_TOOLS,                                       # DB tuning tools (db_tools.py)
+        state_schema=TuningState,                             # decision ledger in agent state
+        interrupt_on={"db_commit_index": True},               # a human approves every commit
     )
 
 
 def _upload_pg_run(backend):
-    """Upload starter/pg_run.py into the sandbox so tools and the sandbox share one copy."""
-    try:
-        data = PROMPT_FILE.parent.parent.joinpath("pg_run.py").read_bytes()
-        files = [("/root/workspace/pg_run.py", data)]
-        env = PROMPT_FILE.parent.joinpath(".env")
-        if env.exists():
-            import re as _re
-            m = _re.search(r"^NEON_DB_URL=(.+)$", env.read_text(encoding="utf-8"), _re.M)
-            if m:
-                # outside the agent workspace, 600 perms; residual: the sandbox user is root
-                files.append(("/root/pg_run.env", f"NEON_DB_URL={m.group(1).strip()}\n".encode()))
-        backend.upload_files(files)
-        backend.execute("chmod 600 /root/pg_run.env 2>/dev/null")
-    except Exception as exc:  # noqa: BLE001 - never block the agent on this
-        print("WARNING: could not upload pg_run.py:", exc)
+    """Retired: the team harness (db_tools.py) talks to Neon directly from the server process.
+    Kept as no-op so nothing that still imports it breaks."""
