@@ -1,7 +1,10 @@
 {
-  "dependencies": ["."],
+  "dependencies": [
+    "."
+  ],
   "graphs": {
-    "complaint_desk": "./graph.py:agent"
+    "complaint_desk": "./graph.py:agent",
+    "pg_tuner": "./tuner.py:agent"
   },
   "env": ".env"
 }
