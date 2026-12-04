@@ -13,6 +13,7 @@ Start with `uv run python smoke_test.py` (in `starter/`). It names most problems
 - [ ] **Studio cannot connect to the local server** → use Chrome (Safari blocks the connection to your laptop) and the address `https://smith.langchain.com/studio/?baseUrl=http://127.0.0.1:2024`. Still blocked? Stop the server and start `uv run langgraph dev --tunnel`; in Studio choose **Connect to a local server** and add the tunnel URL it prints.
 - [ ] **Studio's Trace view is empty although the chat worked** → your `.env` sets `LANGSMITH_AGENT_ID` / `LANGSMITH_AGENT_ENVIRONMENT`. Studio then cannot tell which project the trace is in. Remove both lines (or set `LANGSMITH_PROJECT` instead) and restart `uv run langgraph dev`. The traces themselves are in LangSmith → Tracing.
 - [ ] **The first message in a new sandbox takes up to a minute before anything happens** → that is the one-time install and upload. `uv run python smoke_test.py --live` does it in advance.
+- [ ] **Studio shows "interrupt requested … cancel"** → the run was stopped (Stop button, or the page was reloaded or closed during the run). Send the message again in a new thread.
 - [ ] **My message just waits** → the local server runs one message at a time; it starts when the other thread's message is finished. To run several at once, restart it with `uv run langgraph dev --n-jobs-per-worker 4`.
 - [ ] **Agent says the `large` folder does not exist** → your sandbox was set up before it was added: `uv run python sandbox_setup.py` uploads all inputs again.
 - [ ] **Saved a `.py` file (or ran `git pull`) while a message was running** → the server restarts: it lets the running message finish for up to 3 minutes, then stops it. Studio may stop showing progress (reload the thread to see the result), and that message's trace can stay "pending" in LangSmith. Best: save code between messages. Downloads go to `outputs/` in the repo root, outside `starter/`, so pulling files never restarts the server. (Edits to `prompts/system.md` do not restart anything and apply to the next message.)
@@ -41,7 +42,7 @@ Start with `uv run python smoke_test.py` (in `starter/`). It names most problems
 - [ ] **Model ignores tools, loops, or stops early** → some models are weak at tool calling. Try a stronger model of your provider; compare in the trace.
 - [ ] **Changed the model and results changed** → expected. Keep the model fixed while you compare before/after runs of your fix.
 - [ ] **429 / rate limit** → wait 30 s and resend; avoid all teammates sending at once on one key.
-- [ ] **Very slow turn** → check the trace: look for repeated tool calls or huge file reads.
+- [ ] **Very slow turn** → check the trace: look for repeated tool calls or huge file reads. If the `langgraph dev` terminal shows `ConnectTimeout`, `Failed to send … ingest` or `408`, the network is the problem: the trace may be incomplete, so do not use that run for your before/after; rerun when the network is stable.
 - [ ] **Numbers look wrong** → find the `execute` call in the trace that produced them and read its code. Fix the instruction, not the output.
 - [ ] **Agent made something up** → add a rule to `prompts/system.md` ("if X is missing, say so") and rerun the missing-info test. That's a good "More reliable" before/after.
 

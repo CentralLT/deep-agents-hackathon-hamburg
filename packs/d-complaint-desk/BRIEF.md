@@ -12,7 +12,7 @@ The structured fields come from the public CFPB Consumer Complaint Database; the
 ## The baseline
 The starter, unchanged, with `anthropic:claude-sonnet-5`, on one test with the full deliverable (our runs, 2026-12-01 to 12-03): about **4–6 minutes, 0.7–1.6 M tokens and 28–36 model calls**, and nearly every tier right. On the `large` test (2,000 complaints, about 490 drafts): about 7 minutes, 1.8 M tokens and 59 model calls in one clean run; tiers still right, but cost grows with the file and in one of two runs (one interrupted by a server restart) every draft named the escalation team. It varies from run to run. Its weak spots: cost, time, boilerplate draft replies, no verification step outside the prompt, no limits.
 
-**Measure your own baseline first** (same model, same request), so your before/after is fair. After a run, `uv run python score.py <thread_id> <test> --trace` (in `starter/`) prints tier accuracy against the expected tiers, the draft-rule checks, and time, tokens, model and tool calls from the trace. Expected tiers: `expected/<test>.csv` (never uploaded to the sandbox).
+**Measure your own baseline first** (same model, same request), so your before/after is fair: send the **baseline request** from `TEST_CASES.md` word for word on the `missing-info` test (about 4 minutes, has drafts). Use `large` only when your track needs it, not as your first run. After a run, `uv run python score.py <thread_id> <test> --trace` (in `starter/`) prints tier accuracy against the expected tiers, the draft-rule checks, and time, tokens, model and tool calls from the trace. Expected tiers: `expected/<test>.csv` (never uploaded to the sandbox).
 
 ## Pick one track
 Each track says what to show. The links are starting points, not recipes.
@@ -31,6 +31,7 @@ Each track says what to show. The links are starting points, not recipes.
 - Agent-generated code runs only in your LangSmith sandbox. No web search, paid APIs or live integrations.
 - The agent drafts; it never sends. A human approves anything that goes to a customer.
 - Keep the model fixed while you compare before and after, unless the model is what you change.
+- Do not give your agent the expected tiers (`expected/`) or hard-code answers: judges look at the trace.
 
 ## Judged on
 - **Tool use and the steps it takes** — is the path in the trace sensible, and did your change improve it?
