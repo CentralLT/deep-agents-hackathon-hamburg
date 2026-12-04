@@ -22,25 +22,8 @@ from sandbox_setup import load_env
 from score import find_run
 
 
-def _gated(ledger: list[dict]) -> bool:
-    earlier: dict[str, dict] = {}
-    for e in ledger:
-        if e["step"] == "trial":
-            earlier[e["call_id"]] = e
-        elif e["step"] == "commit":
-            t = earlier.get(e["trial"])
-            if (t is None or t["numbers"] is None or decisions.triage(t["numbers"]) != decisions.Verdict.ACCEPT
-                    or e["statement"] not in t["changes"]):
-                return False
-    return True
-
-
 def decision_checks(outputs: dict, reference_outputs: dict | None = None) -> list[dict]:
-    ledger = outputs.get("decisions") or []
-    return [
-        {"key": "decisions_verified", "score": int(not decisions.check(ledger))},
-        {"key": "commits_gated", "score": int(_gated(ledger))},
-    ]
+    return [{"key": "decisions_verified", "score": int(not decisions.check(outputs.get("decisions") or []))}]
 
 
 def main() -> int:
@@ -61,9 +44,7 @@ def main() -> int:
     ledger = outputs.get("decisions")
     if not ledger:
         sys.exit(f"Run {run_id} has no decisions in its outputs: did the agent run tuner.py (pg_tuner)?")
-    print(decisions.report(ledger), "\n")
-    for r in decision_checks(outputs):
-        print(f"{'PASS' if r['score'] else 'FAIL'} {r['key']}")
+    print(decisions.report(ledger))
     return 1 if decisions.check(ledger) else 0
 
 

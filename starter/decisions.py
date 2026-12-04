@@ -13,7 +13,7 @@ Written by db_tools.py (during a run), read by verify_decisions.py (after it).
 from __future__ import annotations
 
 from enum import StrEnum
-from typing import Callable, TypedDict
+from typing import Callable, Literal, TypedDict
 
 MIN_SPEEDUP = 1.10   # accept only a candidate at least 10% faster (docs/team/PLAN.md)
 
@@ -44,7 +44,7 @@ class Numbers(TypedDict):
 
 
 class Trial(TypedDict):
-    step: str                  # "trial"
+    step: Literal["trial"]
     call_id: str               # the tool_call_id: the unique link commits point to
     kind: str | None
     query: str
@@ -56,7 +56,7 @@ class Trial(TypedDict):
 
 
 class Commit(TypedDict):
-    step: str                  # "commit"
+    step: Literal["commit"]
     call_id: str
     trial: str                 # call_id of the Trial it rests on
     statement: str             # canonical SQL, before commit_index adds IF NOT EXISTS
@@ -155,10 +155,15 @@ def check(ledger: list[dict]) -> list[str]:
 
 # ---- report ---------------------------------------------------------------------------------
 
-SECTIONS = ("Accepted and committed", "Accepted, not committed", Verdict.WRONG_RESULTS, Verdict.SLOWER,
-            Verdict.BELOW_THRESHOLD, "Inconclusive", "Invalid")
-_TITLES = {Verdict.WRONG_RESULTS: "Rejected: wrong results", Verdict.SLOWER: "Rejected: slower",
-           Verdict.BELOW_THRESHOLD: "Rejected: below threshold"}
+COMMITTED, NOT_COMMITTED = "Accepted and committed", "Accepted, not committed"
+CATEGORY = {   # verdict -> report section; an accepted trial splits on whether it was committed
+    Verdict.WRONG_RESULTS: "Rejected: wrong results",
+    Verdict.SLOWER: "Rejected: slower",
+    Verdict.BELOW_THRESHOLD: "Rejected: below threshold",
+    Verdict.NOISY: "Inconclusive",
+    Verdict.INVALID: "Invalid",
+}
+SECTIONS = (COMMITTED, NOT_COMMITTED, *CATEGORY.values())
 
 
 def _short(text: str, width: int = 70) -> str:
@@ -166,20 +171,15 @@ def _short(text: str, width: int = 70) -> str:
     return text if len(text) <= width else text[: width - 3] + "..."
 
 
-def _category(t: dict, committed: bool) -> str | Verdict:
-    v = t["verdict"]
-    if v == Verdict.ACCEPT:
-        return SECTIONS[0] if committed else SECTIONS[1]
-    if v == Verdict.NOISY:
-        return "Inconclusive"
-    if v == Verdict.INVALID:
-        return "Invalid"
-    return Verdict(v) if v in Verdict._value2member_map_ else "Invalid"
+def _category(t: dict, committed: bool) -> str:
+    if t["verdict"] == Verdict.ACCEPT:
+        return COMMITTED if committed else NOT_COMMITTED
+    return CATEGORY[Verdict(t["verdict"])]
 
 
 def report(ledger: list[dict]) -> str:
     commits = {e["trial"]: e for e in ledger if e["step"] == "commit"}
-    rows: dict[str | Verdict, list[str]] = {}
+    rows: dict[str, list[str]] = {}
     for i, t in enumerate(_trials(ledger), 1):
         n = t["numbers"]
         change = _short("; ".join(t["changes"]) or t["rewrite"] or "-")
@@ -195,7 +195,7 @@ def report(ledger: list[dict]) -> str:
     out = ["# Decisions"]
     for section in SECTIONS:
         if section in rows:
-            out += ["", f"## {_TITLES.get(section, section)}", "",
+            out += ["", f"## {section}", "",
                     "| # | kind | change | ms (baseline -> candidate) | speedup | reason |",
                     "|---|---|---|---|---|---|", *rows[section]]
     problems = check(ledger)
