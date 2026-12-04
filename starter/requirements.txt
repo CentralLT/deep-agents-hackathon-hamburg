@@ -7,6 +7,8 @@ langgraph-cli[inmem]==0.4.44     # `langgraph dev`: the local Agent Server that 
 langgraph-api==0.19.1            # pinned to the tested server version (newer ones resolve otherwise)
 langgraph-api-core-bin==0.19.1
 langchain-openai==1.8.5         # openai:* models (deepagents already brings anthropic and google_genai)
+psycopg[binary]==3.3.9          # Postgres driver (starter/db.py)
+pglast==8.9                     # SQL parser for the guard (starter/db.py)
 # The rest of the LangChain/LangGraph family, pinned like pyproject.toml's constraint-dependencies:
 anthropic==2.14.0
 google-genai==3.6.1
