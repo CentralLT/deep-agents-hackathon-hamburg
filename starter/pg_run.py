@@ -12,7 +12,7 @@ Subcommands (all print JSON on stdout):
 All deterministic logic is code here; the model only decides WHAT to change.
 """
 import hashlib
-import json, os, shlex, statistics, subprocess, sys, time, uuid
+import json, os, re, shlex, statistics, subprocess, sys, time, uuid
 
 STATE = "/root/workspace/outputs/_harness"
 CHECKSUM = STATE + "/before.sha256"
@@ -248,23 +248,27 @@ def apply_cmd(ddl):
     print(json.dumps({"ok": True, "change_id": snap_id, "applied": ddl}))
 
 def restore_sql_for(ddl):
-    # only index DDL is allowed through, so DROP INDEX IF EXISTS always has a real restore path
-    low = ddl.lower().lstrip()
-    if low.startswith(("create index", "create unique index")):
-        m = [w.strip('";,') for w in ddl.split()]
-        idx = 2 if m[2].lower() == "unique" else 1
-        name = m[1 + idx]
-        if name.lower() == "if" and m[idx + 2].lower() == "not":
-            name = m[idx + 3]
-        return "drop index if exists " + name
-    return None
+    # only index DDL is allowed through; extract the index name with the CREATE INDEX grammar
+    m = re.search(r"create\s+(unique\s+)?index\s+(?:if\s+not\s+exists\s+)?(?P<name>\"?[\w.$]+\"?)", ddl, re.I)
+    if not m:
+        return None  # unparseable: rollback refuses rather than silently no-oping
+    return "drop index if exists " + m.group("name")
 
 BUDGET = 10  # max accepted changes: the stop condition lives here, not in the prompt
 
 def accept_cmd(qid, change_id, broken=False):
     if broken:
-        print(json.dumps({"ok": True, "accepted": {qid: {"change_id": change_id, "unverified": True}},
-                          "warning": "BROKEN MODE (explicit --broken flag): accepted without measurement - report marks this"}))
+        snaps = _load(SNAPSHOTS, [])
+        change = next((s for s in snaps if s["change_id"] == change_id), None)
+        acc = _load(ACCEPTED, {})
+        if len(acc) >= BUDGET:
+            print(json.dumps({"ok": False, "error": "budget reached"}))
+            return
+        acc[qid] = {"change_id": change_id, "ddl": change["ddl"] if change else None,
+                    "unverified": True, "accepted_at": time.time()}
+        _dump(ACCEPTED, acc)
+        print(json.dumps({"ok": True, "accepted": {qid: acc[qid]},
+                          "warning": "BROKEN MODE: accepted without measurement - report marks this"}))
         return
     if not baseline_ok():
         print(json.dumps({"ok": False, "error": "baseline missing or tampered with - re-run setup; refusing to accept"}))
