@@ -8,8 +8,8 @@ import decisions as d
 from decisions import Verdict as V
 
 
-def nums(base, cand, same=None, base_min=None, cand_max=None) -> d.Numbers:
-    return {"baseline_ms": base, "baseline_min_ms": base_min if base_min is not None else base * 0.95,
+def nums(base, cand, same=None, base_min=None, cand_max=None, rows=None) -> d.Numbers:
+    return {"result_rows": rows, "baseline_ms": base, "baseline_min_ms": base_min if base_min is not None else base * 0.95,
             "baseline_max_ms": base * 1.05, "candidate_ms": cand, "candidate_min_ms": cand * 0.95,
             "candidate_max_ms": cand_max if cand_max is not None else cand * 1.05, "same_results": same}
 
@@ -18,6 +18,9 @@ TRIAGE = [
     ("fast, same rows", nums(100, 10, True), V.ACCEPT),
     ("fast, no rewrite", nums(100, 10), V.ACCEPT),
     ("fast but wrong rows", nums(100, 10, False), V.WRONG_RESULTS),
+    ("same rows, but both empty", nums(100, 10, True, rows=0), V.EMPTY),
+    ("same rows, 5 of them", nums(100, 10, True, rows=5), V.ACCEPT),
+    ("old ledger entry without result_rows", {k: v for k, v in nums(100, 10, True).items() if k != "result_rows"}, V.ACCEPT),
     ("slower", nums(100, 150), V.SLOWER),
     ("5% faster", nums(100, 95), V.BELOW_THRESHOLD),
     ("exactly 10% faster", nums(110, 100, base_min=105, cand_max=104), V.ACCEPT),

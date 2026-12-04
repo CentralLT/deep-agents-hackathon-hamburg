@@ -2,6 +2,7 @@
 
 Building blocks (plain functions, no state: every call opens its own connection)
 - Read: `schema()` lists tables, columns and indexes. `slow_queries()` reads pg_stat_statements.
+  `sample(query)` returns a few rows, e.g. to find real values for a query's $1 placeholders.
 - Measure: `explain(query)` runs EXPLAIN ANALYZE (1 warm-up + N runs) and always rolls back.
 - Try: `trial(query, changes, rewrite)` measures a query before and after a change, in ONE
   transaction that always rolls back, so nothing the agent tries ever sticks.
@@ -14,7 +15,6 @@ Needs DATABASE_URL (set it in starter/.env). LangChain tools that wrap this: db_
 """
 from __future__ import annotations
 
-import json
 import os
 import statistics
 from contextlib import contextmanager
@@ -82,6 +82,7 @@ class Trial:
     baseline: Measurement
     candidate: Measurement
     same_results: bool | None   # None when there is no rewrite
+    result_rows: int | None     # rows `query` returned in the same_results check; 0 proves nothing
 
     @property
     def speedup(self) -> float:
@@ -191,7 +192,7 @@ def _render(node: dict, depth: int = 0) -> list[str]:
     if "Index Name" in node:
         head += f" using {node['Index Name']}"
     if "Relation Name" in node:
-        head += f" on {node.get('Schema', 'public')}.{node['Relation Name']}"
+        head += f" on {node['Schema']}.{node['Relation Name']}"
     head += f"  (actual rows={node.get('Actual Rows', 0)} x loops={node.get('Actual Loops', 1)}, time={node.get('Actual Total Time', 0)} ms)"
     pad = "  " * depth
     lines = [pad + head]
@@ -205,11 +206,10 @@ def _render(node: dict, depth: int = 0) -> list[str]:
 
 def _measure(conn: psycopg.Connection, query: str, runs: int) -> Measurement:
     """1 warm-up + `runs` EXPLAIN ANALYZE runs inside the caller's transaction."""
-    sql = f"EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)\n{_text(query)}"
+    sql = f"EXPLAIN (ANALYZE, BUFFERS, VERBOSE, FORMAT JSON)\n{_text(query)}"  # VERBOSE: real schema names
 
     def one() -> dict:
-        (doc,) = conn.execute(sql).fetchone()
-        return (json.loads(doc) if isinstance(doc, str) else doc)[0]
+        return conn.execute(sql).fetchone()[0][0]
 
     one()
     results = sorted((one() for _ in range(runs)), key=lambda r: r["Execution Time"])
@@ -238,6 +238,18 @@ def explain(query: str, runs: int = 5) -> Measurement:
         try:
             _sandbox(conn)
             return _measure(conn, query, runs)
+        finally:
+            conn.rollback()
+
+
+def sample(query: str, limit: int = 20) -> tuple[list[str], list[tuple]]:
+    """Column names and the first `limit` rows of one SELECT. Always rolls back."""
+    _guard(query, "query")
+    with connect() as conn:
+        try:
+            _sandbox(conn)
+            cur = conn.execute(f"SELECT * FROM (\n{_text(query)}\n) t LIMIT {int(limit)}")
+            return [c.name for c in cur.description], cur.fetchall()
         finally:
             conn.rollback()
 
@@ -281,8 +293,10 @@ def trial(query: str, changes: tuple[str, ...] | list[str] = (), rewrite: str | 
             if changes:
                 _check_indexes_usable(conn)
             candidate = _measure(conn, rewrite or query, runs)
-            same = None if rewrite is None else _fingerprint(conn, query) == _fingerprint(conn, rewrite)
-            return Trial(baseline, candidate, same)
+            if rewrite is None:
+                return Trial(baseline, candidate, None, None)
+            original = _fingerprint(conn, query)
+            return Trial(baseline, candidate, original == _fingerprint(conn, rewrite), original[0])
         finally:
             conn.rollback()
 

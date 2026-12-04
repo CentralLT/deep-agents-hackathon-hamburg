@@ -1,9 +1,9 @@
 """LangChain tools that give the agent its database: a thin text layer over db.py.
 
 Building blocks
-- Six `@tool` functions: read the schema, read the workload, measure a query, try a change in a
-  sandbox that always rolls back, keep one index, and list the decisions so far. Their docstrings
-  are the agent's instructions.
+- Seven `@tool` functions: read the schema, read the workload, read sample rows, measure a query,
+  try a change in a sandbox that always rolls back, keep one index, and list the decisions so far.
+  Their docstrings are the agent's instructions.
 - Every trial and commit is recorded in the agent's own state (`TuningState.decisions`, see
   decisions.py). Code triages each trial into a verdict; db_commit_index only commits an index that
   an `accept` trial covers, then re-measures the query.
@@ -15,7 +15,8 @@ Building blocks
 Wire it into the agent (graph.py / agent.py):
 
     from db_tools import DB_TOOLS, TuningState
-    create_deep_agent(..., tools=DB_TOOLS, state_schema=TuningState)
+    create_deep_agent(..., tools=DB_TOOLS, state_schema=TuningState,
+                      interrupt_on={"db_commit_index": True})   # a human approves every commit
 
 Needs DATABASE_URL (starter/.env). The SQL safety checks live in db.py.
 """
@@ -35,7 +36,7 @@ from pglast.stream import RawStream
 
 import db
 import decisions
-from decisions import Verdict
+from decisions import Verdict, ms
 
 EVAL_DISABLED = os.environ.get("EVAL_DISABLED") == "1"
 
@@ -68,7 +69,7 @@ def _text_or_error(fn):
 
 def _measurement(m: db.Measurement) -> str:
     return (
-        f"median {m.median_ms:.1f} ms (min {m.min_ms:.1f}, max {m.max_ms:.1f}, {m.runs} runs), "
+        f"median {ms(m.median_ms)} ms (min {ms(m.min_ms)}, max {ms(m.max_ms)}, {m.runs} runs), "
         f"cost {m.total_cost:.1f}, buffers hit {m.shared_hit} read {m.shared_read}\n{m.plan}"
     )
 
@@ -94,13 +95,25 @@ def db_slow_queries(limit: int = 10) -> str:
     """List the workload's most expensive statements from pg_stat_statements, by total time.
 
     The query text is normalized: literals appear as $1, $2. Replace them with concrete, realistic
-    values before passing a query to db_explain or db_trial.
+    values (db_sample shows real ones) before passing a query to db_explain or db_trial.
     """
     lines = [
-        f"{i}. total {q.total_ms:.1f} ms, {q.calls} calls, mean {q.mean_ms:.2f} ms, {q.rows} rows\n   {q.query}"
+        f"{i}. total {q.total_ms:.1f} ms, {q.calls} calls, mean {ms(q.mean_ms)} ms, {q.rows} rows\n   {q.query}"
         for i, q in enumerate(db.slow_queries(limit), 1)
     ]
     return "\n".join(lines) or "no statements recorded yet"
+
+
+@tool
+@_text_or_error
+def db_sample(query: str, limit: int = 20) -> str:
+    """Show the first rows (default 20) of one plain SELECT, e.g. to find real values for $1 placeholders.
+
+    Nothing is changed in the database.
+    """
+    columns, rows = db.sample(query, limit)
+    lines = [" | ".join(columns)] + [" | ".join(str(v)[:80] for v in row) for row in rows]
+    return "\n".join(lines) + f"\n({len(rows)} rows)"
 
 
 @tool
@@ -145,7 +158,7 @@ def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite:
     n: decisions.Numbers = {
         "baseline_ms": t.baseline.median_ms, "baseline_min_ms": t.baseline.min_ms, "baseline_max_ms": t.baseline.max_ms,
         "candidate_ms": t.candidate.median_ms, "candidate_min_ms": t.candidate.min_ms,
-        "candidate_max_ms": t.candidate.max_ms, "same_results": t.same_results,
+        "candidate_max_ms": t.candidate.max_ms, "same_results": t.same_results, "result_rows": t.result_rows,
     }
     verdict = Verdict.ACCEPT if EVAL_DISABLED else decisions.triage(n)
     why = "evaluation disabled" if EVAL_DISABLED else decisions.reason(verdict, n)
@@ -153,8 +166,8 @@ def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite:
     same = "n/a" if t.same_results is None else str(t.same_results).lower()
     head = f"{verdict.value}: {why}" + ("" if verdict == Verdict.ACCEPT else "\nonly `accept` can be committed")
     return _record(runtime, event, (
-        f"{head}\n\nspeedup {t.speedup:.1f}x (baseline {t.baseline.median_ms:.1f} ms, candidate "
-        f"{t.candidate.median_ms:.1f} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
+        f"{head}\n\nspeedup {t.speedup:.2f}x (baseline {ms(t.baseline.median_ms)} ms, candidate "
+        f"{ms(t.candidate.median_ms)} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
         f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}"))
 
 
@@ -183,8 +196,8 @@ def db_commit_index(statement: str, runtime: ToolRuntime) -> Command | str:
     base = trial["numbers"]["baseline_ms"]
     held = base / max(post_ms, 1e-6) >= decisions.MIN_SPEEDUP
     return _record(runtime, event, (
-        f"committed: {canonical}\npost-commit {post_ms:.1f} ms, {base / max(post_ms, 1e-6):.2f}x vs the trial "
-        f"baseline {base:.1f} ms: {'held' if held else 'did not hold'}"))
+        f"committed: {canonical}\npost-commit {ms(post_ms)} ms, {base / max(post_ms, 1e-6):.2f}x vs the trial "
+        f"baseline {ms(base)} ms: {'held' if held else 'did not hold'}"))
 
 
 @tool
@@ -196,4 +209,4 @@ def db_decisions(runtime: ToolRuntime) -> str:
     return decisions.report(runtime.state.get("decisions", []))
 
 
-DB_TOOLS = [db_schema, db_slow_queries, db_explain, db_trial, db_commit_index, db_decisions]
+DB_TOOLS = [db_schema, db_slow_queries, db_sample, db_explain, db_trial, db_commit_index, db_decisions]
