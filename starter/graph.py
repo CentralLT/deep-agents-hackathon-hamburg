@@ -16,6 +16,7 @@ from deepagents.backends.langsmith import LangSmithSandbox    # sandbox = file s
 from langchain_core.runnables import RunnableConfig
 from langgraph_sdk.runtime import ServerRuntime
 
+from pg_tools import make_pg_tools
 from sandbox_setup import INPUTS, OUTPUTS, ensure_setup, get_or_create_sandbox, model_name
 
 PROMPT_FILE = Path(__file__).resolve().parent / "prompts" / "system.md"
@@ -36,8 +37,21 @@ async def agent(config: RunnableConfig, runtime: ServerRuntime):
     sandbox = await asyncio.to_thread(get_or_create_sandbox)
     backend = LangSmithSandbox(sandbox=sandbox)
     await asyncio.to_thread(ensure_setup, backend)            # no-op once the sandbox is set up
+    # upload the harness core so the sandbox always runs the current version
+    await asyncio.to_thread(_upload_pg_run, backend)
     return create_deep_agent(
         model=model_name(),                                   # DEEPAGENT_MODEL in .env, or the default
         system_prompt=system_prompt(thread_id),
         backend=backend,                                      # gives the agent file tools + `execute`
+        tools=make_pg_tools(backend),                         # DB tuning tools, run in the sandbox
+        interrupt_on={"apply_change": True},                  # human approves before anything is applied
     )
+
+
+def _upload_pg_run(backend):
+    """Upload starter/pg_run.py into the sandbox so tools and the sandbox share one copy."""
+    try:
+        data = PROMPT_FILE.parent.parent.joinpath("pg_run.py").read_bytes()
+        backend.upload_files([("/root/workspace/pg_run.py", data)])
+    except Exception as exc:  # noqa: BLE001 - never block the agent on this
+        print("WARNING: could not upload pg_run.py:", exc)
