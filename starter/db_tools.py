@@ -1,15 +1,16 @@
 """LangChain tools that give the agent its database: a thin text layer over db.py.
 
 Building blocks
-- Five `@tool` functions: read the schema, read the workload, measure a query, try a change in a
-  sandbox that always rolls back, and keep one index. Their docstrings are the agent's instructions.
+- Six `@tool` functions: read the schema, read the workload, read sample rows, measure a query,
+  try a change in a sandbox that always rolls back, and keep one index. Their docstrings are the
+  agent's instructions.
 - Each tool returns compact text. A rejected or failed statement comes back as `ERROR: <message>`
   (not an exception), so the agent reads it and tries again.
 
-Wire it into the agent (graph.py / agent.py):
+Wire it into the agent (graph.py / agent.py). `interrupt_on` makes a human approve every commit:
 
     from db_tools import DB_TOOLS
-    create_deep_agent(..., tools=DB_TOOLS)
+    create_deep_agent(..., tools=DB_TOOLS, interrupt_on={"db_commit_index": True})
 
 Needs DATABASE_URL (starter/.env). The SQL safety checks live in db.py.
 """
@@ -34,9 +35,14 @@ def _text_or_error(fn):
     return wrapper
 
 
+def _ms(x: float) -> str:
+    """Milliseconds with enough digits: an index lookup takes 0.006 ms, which .1f shows as 0.0."""
+    return f"{x:.3f}" if x < 10 else f"{x:.1f}"
+
+
 def _measurement(m: db.Measurement) -> str:
     return (
-        f"median {m.median_ms:.1f} ms (min {m.min_ms:.1f}, max {m.max_ms:.1f}, {m.runs} runs), "
+        f"median {_ms(m.median_ms)} ms (min {_ms(m.min_ms)}, max {_ms(m.max_ms)}, {m.runs} runs), "
         f"cost {m.total_cost:.1f}, buffers hit {m.shared_hit} read {m.shared_read}\n{m.plan}"
     )
 
@@ -62,13 +68,25 @@ def db_slow_queries(limit: int = 10) -> str:
     """List the workload's most expensive statements from pg_stat_statements, by total time.
 
     The query text is normalized: literals appear as $1, $2. Replace them with concrete, realistic
-    values before passing a query to db_explain or db_trial.
+    values (db_sample shows real ones) before passing a query to db_explain or db_trial.
     """
     lines = [
         f"{i}. total {q.total_ms:.1f} ms, {q.calls} calls, mean {q.mean_ms:.2f} ms, {q.rows} rows\n   {q.query}"
         for i, q in enumerate(db.slow_queries(limit), 1)
     ]
     return "\n".join(lines) or "no statements recorded yet"
+
+
+@tool
+@_text_or_error
+def db_sample(query: str, limit: int = 20) -> str:
+    """Show the first rows (default 20) of one plain SELECT, e.g. to find real values for $1 placeholders.
+
+    Nothing is changed in the database.
+    """
+    columns, rows = db.sample(query, limit)
+    lines = [" | ".join(columns)] + [" | ".join(str(v)[:80] for v in row) for row in rows]
+    return "\n".join(lines) + f"\n({len(rows)} rows)"
 
 
 @tool
@@ -95,9 +113,11 @@ def db_trial(query: str, changes: list[str] = [], rewrite: str | None = None) ->
     """
     t = db.trial(query, changes, rewrite)
     same = "n/a" if t.same_results is None else str(t.same_results).lower()
+    if t.result_rows == 0:
+        same += " (but both returned 0 rows, which proves nothing: use values that return rows)"
     return (
-        f"speedup {t.speedup:.1f}x (baseline {t.baseline.median_ms:.1f} ms, candidate "
-        f"{t.candidate.median_ms:.1f} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
+        f"speedup {t.speedup:.1f}x (baseline {_ms(t.baseline.median_ms)} ms, candidate "
+        f"{_ms(t.candidate.median_ms)} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
         f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}"
     )
 
@@ -114,4 +134,4 @@ def db_commit_index(statement: str) -> str:
     return f"committed: {db.commit_index(statement)}"
 
 
-DB_TOOLS = [db_schema, db_slow_queries, db_explain, db_trial, db_commit_index]
+DB_TOOLS = [db_schema, db_slow_queries, db_sample, db_explain, db_trial, db_commit_index]

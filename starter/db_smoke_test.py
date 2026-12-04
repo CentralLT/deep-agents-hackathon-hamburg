@@ -81,15 +81,20 @@ def run() -> None:
           "2. slow_queries() hides EXPLAIN and pg_stat_statements noise")
 
     tr = db.trial(QUERY, changes=[INDEX])
-    check("smoke_customer_idx" in tr.candidate.plan and tr.speedup > 1 and "Seq Scan" in tr.baseline.plan,
-          f"3. trial uses the index, speedup {tr.speedup:.1f}x (baseline {tr.baseline.median_ms:.2f} ms, "
-          f"candidate {tr.candidate.median_ms:.2f} ms)")
+    check("smoke_customer_idx" in tr.candidate.plan and f"on {ORDERS}" in tr.candidate.plan
+          and tr.speedup > 1 and "Seq Scan" in tr.baseline.plan,
+          f"3. trial uses the index, speedup {tr.speedup:.1f}x (baseline {tr.baseline.median_ms:.3f} ms, "
+          f"candidate {tr.candidate.median_ms:.3f} ms)")
     check(index_names() == [f"orders_pkey"], f"3. index rolled back: {index_names()}")
 
     same = db.trial(QUERY, rewrite=f"SELECT id, status FROM {ORDERS} WHERE 4242 = customer_id")
     diff = db.trial(QUERY, rewrite=f"SELECT id, status FROM {ORDERS} WHERE customer_id = 4243")
     check(same.same_results is True and diff.same_results is False and tr.same_results is None,
           f"4. same_results: equivalent={same.same_results}, different={diff.same_results}, none={tr.same_results}")
+    empty = db_tools.db_trial.invoke({"query": f"SELECT id FROM {ORDERS} WHERE customer_id = -1",
+                                      "rewrite": f"SELECT id FROM {ORDERS} WHERE customer_id = -2"})
+    check(same.result_rows > 0 and "proves nothing" in empty.splitlines()[0],
+          f"4. 0-row results are flagged: {empty.splitlines()[0]}")
 
     bad = {
         "multi-statement": lambda: db.explain(f"SELECT 1; COMMIT; DROP TABLE {ORDERS}"),
@@ -114,6 +119,8 @@ def run() -> None:
     out = {
         "db_schema": db_tools.db_schema.invoke({}),
         "db_slow_queries": db_tools.db_slow_queries.invoke({"limit": 3}),
+        "db_sample": db_tools.db_sample.invoke({"query": f"SELECT customer_id, status FROM {ORDERS} "
+                                                         "WHERE status LIKE '%pe%'", "limit": 3}),
         "db_explain": db_tools.db_explain.invoke({"query": QUERY}),
         "db_trial": db_tools.db_trial.invoke({"query": QUERY, "changes": [INDEX]}),
         "db_commit_index": db_tools.db_commit_index.invoke({"statement": INDEX}),
@@ -121,13 +128,15 @@ def run() -> None:
     check(all(isinstance(v, str) and v and not v.startswith("ERROR") for v in out.values())
           and out["db_trial"].startswith("speedup "), "7. each tool returns text")
     print("     " + out["db_trial"].splitlines()[0])
+    check(out["db_sample"].startswith("customer_id | status") and out["db_sample"].endswith("(3 rows)"),
+          f"7. db_sample shows rows (LIKE '%...%' works): {out['db_sample'].splitlines()[1]}")
     errors = [
         db_tools.db_trial.invoke({"query": "SELECT 1; DROP TABLE x"}),
         db_tools.db_explain.invoke({"query": "SELEC nonsense"}),
         db_tools.db_explain.invoke({"query": f"SELECT * FROM {SCHEMA}.missing"}),
     ]
     check(all(e.startswith("ERROR:") for e in errors), f"7. failures come back as ERROR text: {errors[0]!r}")
-    check(len(db_tools.DB_TOOLS) == 5, "7. DB_TOOLS lists 5 tools")
+    check(len(db_tools.DB_TOOLS) == 6, "7. DB_TOOLS lists 6 tools")
 
     held_query = f"SELECT id FROM {HELD} WHERE k = 123"
     holder = psycopg.connect(os.environ["DATABASE_URL"])
