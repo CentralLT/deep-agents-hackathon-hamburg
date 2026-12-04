@@ -52,6 +52,13 @@ def _upload_pg_run(backend):
     """Upload starter/pg_run.py into the sandbox so tools and the sandbox share one copy."""
     try:
         data = PROMPT_FILE.parent.parent.joinpath("pg_run.py").read_bytes()
-        backend.upload_files([("/root/workspace/pg_run.py", data)])
+        files = [("/root/workspace/pg_run.py", data)]
+        env = PROMPT_FILE.parent.joinpath(".env")
+        if env.exists():
+            import re as _re
+            m = _re.search(r"^NEON_DB_URL=(.+)$", env.read_text(encoding="utf-8"), _re.M)
+            if m:
+                files.append(("/root/workspace/pg_run.env", f"NEON_DB_URL={m.group(1).strip()}\n".encode()))
+        backend.upload_files(files)
     except Exception as exc:  # noqa: BLE001 - never block the agent on this
         print("WARNING: could not upload pg_run.py:", exc)

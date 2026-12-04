@@ -20,6 +20,16 @@ BASELINE = STATE + "/before.json"
 ACCEPTED = STATE + "/accepted.json"
 SNAPSHOTS = STATE + "/snapshots.json"
 DB = "postgres://postgres:postgres@127.0.0.1:5432/northwind"
+# operator-provided remote DB (e.g. Neon): /root/workspace/pg_run.env holds NEON_DB_URL=...
+# uploaded by graph.py from the laptop's .env; the agent never sees this file's origin.
+try:
+    with open("/root/workspace/pg_run.env") as f:
+        for line in f:
+            if line.startswith("NEON_DB_URL="):
+                DB = line.strip().split("=", 1)[1]
+                break
+except OSError:
+    pass
 
 # ---------------------------------------------------------------- shell helpers
 
@@ -114,33 +124,37 @@ QUERIES = {
 }
 
 def setup_cmd():
-    code, _, _ = sh("which psql initdb")
-    if code != 0:
-        code2, out2, err2 = sh("apt-get update -qq && apt-get install -y -qq postgresql postgresql-contrib", 600)
-        if code2 != 0:
-            print(json.dumps({"ok": False, "error": "postgres install failed: " + err2.strip()[-400:]}))
+    remote = "neon.tech" in DB or ("@" in DB and "127.0.0.1" not in DB)
+    if not remote:
+        code, _, _ = sh("which psql initdb")
+        if code != 0:
+            code2, out2, err2 = sh("apt-get update -qq && apt-get install -y -qq postgresql postgresql-contrib", 600)
+            if code2 != 0:
+                print(json.dumps({"ok": False, "error": "postgres install failed: " + err2.strip()[-400:]}))
+                return
+        code, out, err = sh("pg_ctlcluster 17 main start 2>/dev/null || pg_ctlcluster 16 main start 2>/dev/null || pg_ctlcluster 15 main try-restart 2>/dev/null || service postgresql start")
+        time.sleep(2)
+        code, out, err = sh("sudo -u postgres psql -XAqt -c 'select 1'")
+        if code != 0:
+            print(json.dumps({"ok": False, "error": "postgres did not start: " + err.strip()[-400:]}))
             return
-    code, out, err = sh("pg_ctlcluster 17 main start 2>/dev/null || pg_ctlcluster 16 main start 2>/dev/null || pg_ctlcluster 15 main try-restart 2>/dev/null || service postgresql start")
-    # start under the postgres user is handled by pg_ctlcluster/service
-    time.sleep(2)
-    code, out, err = sh("sudo -u postgres psql -XAqt -c 'select 1'")
+        sh("sudo -u postgres psql -c \"create database northwind\" 2>/dev/null")
+        sh("sudo -u postgres psql -c \"alter user postgres password 'postgres'\"")
+        sh("sudo -u postgres psql -c \"alter system set shared_preload_libraries = 'pg_stat_statements'\"")
+        sh("pg_ctlcluster 17 main restart 2>/dev/null || service postgresql restart 2>/dev/null")
+    # both paths: psql client must exist; try install for the remote case too
+    code, _, _ = sh("which psql")
     if code != 0:
-        print(json.dumps({"ok": False, "error": "postgres did not start: " + err.strip()[-400:]}))
-        return
-    sh("sudo -u postgres psql -c \"create database northwind\" 2>/dev/null")
-    sh("sudo -u postgres psql -c \"alter user postgres password 'postgres'\"")
-    sh("sudo -u postgres psql -c \"alter system set shared_preload_libraries = 'pg_stat_statements'\"")
-    sh("sudo -u postgres psql -c \"select 1 from pg_available_extensions where name='pg_stat_statements'\" -XAqt")
-    sh("pg_ctlcluster 17 main restart 2>/dev/null || service postgresql restart 2>/dev/null")
+        sh("apt-get update -qq && apt-get install -y -qq postgresql-client", 600)
     code, out, err = sh("psql " + DB + " -XAqt -c 'select 1'")
     if code != 0:
-        print(json.dumps({"ok": False, "error": "psql as postgres user failed (password/trust?): " + err.strip()[-400:]}))
+        print(json.dumps({"ok": False, "error": "psql connection failed: " + err.strip()[-400:]}))
         return
     sh("psql " + DB + " -c 'create extension if not exists pg_stat_statements'")
     sh("psql " + DB + " -f - <<'SQL'\n" + SCHEMA_SQL + "\nSQL")
     sh("psql " + DB + " -f - <<'SQL'\n" + SEED_SQL + "\nSQL")
     baseline()
-    print(json.dumps({"ok": True, "message": "schema created, seeded, baseline measured"}))
+    print(json.dumps({"ok": True, "message": "schema created, seeded, baseline measured", "db": ("remote (neon)" if remote else "local sandbox postgres")}))
 
 def baseline():
     before = {}
