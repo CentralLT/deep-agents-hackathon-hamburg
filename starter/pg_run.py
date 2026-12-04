@@ -11,9 +11,11 @@ Subcommands (all print JSON on stdout):
 
 All deterministic logic is code here; the model only decides WHAT to change.
 """
+import hashlib
 import json, os, shlex, statistics, subprocess, sys, time, uuid
 
 STATE = "/root/workspace/outputs/_harness"
+CHECKSUM = STATE + "/before.sha256"
 BASELINE = STATE + "/before.json"
 ACCEPTED = STATE + "/accepted.json"
 SNAPSHOTS = STATE + "/snapshots.json"
@@ -45,6 +47,20 @@ def _dump(path, data):
     os.makedirs(STATE, exist_ok=True)
     with open(path, "w") as f:
         json.dump(data, f, indent=2)
+    if path == BASELINE:  # baseline is read-only evidence: seal it with a checksum
+        with open(CHECKSUM, "w") as f:
+            f.write(hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest())
+
+def baseline_ok():
+    before = _load(BASELINE, None)
+    if before is None:
+        return None
+    try:
+        with open(CHECKSUM) as f:
+            expected = f.read().strip()
+    except OSError:
+        return False
+    return hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest() == expected
 
 
 # ---------------------------------------------------------------- schema + seed
@@ -135,8 +151,10 @@ def baseline():
 
 def measure(sql, runs=3):
     times = []
+    with open("/tmp/_q.sql", "w") as f:
+        f.write("explain (analyze, format json) " + sql)
     for _ in range(runs):
-        code, out, err = sh("psql " + DB + " -XAqt -c \"explain (analyze, format json) " + sql.replace('"', '\\\"') + "\"")
+        code, out, err = sh("psql " + DB + " -XAqt -f /tmp/_q.sql")
         if code != 0:
             raise RuntimeError(err.strip()[-400:])
         try:
@@ -161,6 +179,9 @@ def stats_cmd():
     print(json.dumps({"ok": True, "top": rows}))
 
 def eval_cmd(qid):
+    if not baseline_ok():
+        print(json.dumps({"ok": False, "error": "baseline missing or tampered with - re-run setup; refusing to eval"}))
+        return
     before = _load(BASELINE, {})
     if qid not in before:
         print(json.dumps({"ok": False, "error": "unknown query id: " + qid}))
@@ -169,15 +190,26 @@ def eval_cmd(qid):
     after = measure(sql)
     plan = plan_of(sql)
     before_ms = before[qid]["ms"]
-    verdict = "improved" if after < before_ms * 0.9 else ("no_gain" if after >= before_ms else "improved")
-    # threshold: >=10% faster counts as improvement
     verdict = "improved" if after <= before_ms * 0.9 else "no_gain"
+    # regression check: a change must not slow ANY other tracked query by >=10%
+    regressions = []
+    for other, info in before.items():
+        if other == qid:
+            continue
+        other_after = measure(info["sql"])
+        if other_after >= info["ms"] * 1.1:
+            regressions.append({"query_id": other, "before_ms": info["ms"], "after_ms": other_after})
+    if regressions:
+        verdict = "regression"
     print(json.dumps({"ok": True, "query_id": qid, "before_ms": before_ms, "after_ms": after,
                       "plan_change": plan, "verdict": verdict,
-                      "speedup_pct": round((1 - after / before_ms) * 100, 1) if before_ms else 0}))
+                      "speedup_pct": round((1 - after / before_ms) * 100, 1) if before_ms else 0,
+                      "regressions": regressions}))
 
 def plan_of(sql):
-    code, out, err = sh("psql " + DB + " -XAqt -c \"explain (format json) " + sql.replace('"', '\\\"') + "\"")
+    with open("/tmp/_p.sql", "w") as f:
+        f.write("explain (format json) " + sql)
+    code, out, err = sh("psql " + DB + " -XAqt -f /tmp/_p.sql")
     if code != 0:
         return None
     try:
@@ -189,18 +221,21 @@ def plan_of(sql):
     except (json.JSONDecodeError, KeyError, IndexError):
         return None
 
+ALLOWED_DDL = ("create index", "drop index", "alter table", "analyze", "vacuum", "cluster", "comment on")
+
 def apply_cmd(ddl):
-    if not ddl or any(w in ddl.lower() for w in ("drop table", "truncate", "delete from", "drop database")):
-        print(json.dumps({"ok": False, "error": "destructive DDL refused"}))
+    low = ddl.lower().lstrip()
+    if not ddl or not any(low.startswith(w) for w in ALLOWED_DDL):
+        print(json.dumps({"ok": False, "error": "DDL refused: only " + ", ".join(ALLOWED_DDL) + " are allowed"}))
         return
     snaps = _load(SNAPSHOTS, [])
     snap_id = str(uuid.uuid4())[:8]
-    # snapshot every object the DDL could touch: best effort via pg_get_tabledef fallback
-    snaps.append({"change_id": snap_id, "ddl": ddl, "ts": time.time(), "restore": None})
+    snaps.append({"change_id": snap_id, "ddl": ddl, "ts": time.time(), "restore": None, "outcome": "applied"})
     _dump(SNAPSHOTS, snaps)
     code, out, err = sh("psql " + DB + " -XAqt -c " + shlex.quote(ddl))
     if code != 0:
         snaps[-1]["error"] = err.strip()[-300:]
+        snaps[-1]["outcome"] = "failed"
         _dump(SNAPSHOTS, snaps)
         print(json.dumps({"ok": False, "error": err.strip()[-300:]}))
         return
@@ -221,16 +256,44 @@ def restore_sql_for(ddl):
         return "drop table if exists " + ddl.split()[2]
     return None
 
+BUDGET = 10  # max accepted changes: the stop condition lives here, not in the prompt
+
 def accept_cmd(qid, change_id):
+    if os.environ.get("EVAL_DISABLED") == "1":
+        print(json.dumps({"ok": True, "accepted": {qid: {"change_id": change_id, "unverified": True}},
+                          "warning": "EVAL_DISABLED=1: BROKEN MODE - accepted without measurement"}))
+        return
+    if not baseline_ok():
+        print(json.dumps({"ok": False, "error": "baseline missing or tampered with - re-run setup; refusing to accept"}))
+        return
     snaps = _load(SNAPSHOTS, [])
     change = next((s for s in snaps if s["change_id"] == change_id), None)
     if not change:
         print(json.dumps({"ok": False, "error": "unknown change_id"}))
         return
+    # never trust the agent's evaluate() result: re-measure here, server-side
+    before = _load(BASELINE, {})
+    if qid not in before:
+        print(json.dumps({"ok": False, "error": "unknown query id: " + qid}))
+        return
+    after = measure(before[qid]["sql"])
+    if after > before[qid]["ms"] * 0.9:
+        print(json.dumps({"ok": False, "error": "re-measurement shows no >=10% gain (before %s, now %s) - refused" % (before[qid]["ms"], after)}))
+        return
+    # regression check across ALL other queries
+    regressions = [o for o, info in before.items() if o != qid and measure(info["sql"]) >= info["ms"] * 1.1]
+    if regressions:
+        print(json.dumps({"ok": False, "error": "regression on other queries: %s - refused (rollback advised)" % regressions}))
+        return
     acc = _load(ACCEPTED, {})
-    acc[qid] = {"change_id": change_id, "ddl": change["ddl"], "accepted_at": time.time()}
+    if len(acc) >= BUDGET:
+        print(json.dumps({"ok": False, "error": "budget of %d accepted changes reached - run report" % BUDGET}))
+        return
+    acc[qid] = {"change_id": change_id, "ddl": change["ddl"], "before_ms": before[qid]["ms"], "after_ms": after, "accepted_at": time.time()}
     _dump(ACCEPTED, acc)
-    print(json.dumps({"ok": True, "accepted": {qid: acc[qid]}}))
+    snaps[snaps.index(change)]["outcome"] = "accepted"
+    _dump(SNAPSHOTS, snaps)
+    print(json.dumps({"ok": True, "accepted": {qid: acc[qid]}, "budget_left": BUDGET - len(acc)}))
 
 def rollback_cmd(change_id):
     snaps = _load(SNAPSHOTS, [])
@@ -245,21 +308,31 @@ def rollback_cmd(change_id):
     if code != 0:
         print(json.dumps({"ok": False, "error": err.strip()[-300:]}))
         return
+    snaps[snaps.index(change)]["outcome"] = "rolled_back"
+    _dump(SNAPSHOTS, snaps)
     print(json.dumps({"ok": True, "rolled_back": change_id, "ran": change["restore"]}))
 
 def report_cmd():
     before = _load(BASELINE, {})
     acc = _load(ACCEPTED, {})
-    lines = ["# Postgres Tuning Report", "", "| query | before_ms | after_ms | speedup | change |", "|---|---|---|---|---|"]
+    ok = baseline_ok()
+    lines = ["# Postgres Tuning Report", "", "Baseline integrity: " + ("OK" if ok else "TAMPERED/MISSING - numbers below unreliable"), "",
+             "| query | before_ms | after_ms | speedup | change |", "|---|---|---|---|---|"]
     for qid, b in before.items():
         a = acc.get(qid)
-        after = eval_after(qid) if a else b["ms"]
+        after = a["after_ms"] if a and "after_ms" in a else b["ms"]
         lines.append(f"| {qid} | {b['ms']} | {after} | {round((1 - after / b['ms']) * 100, 1)}% | {a['ddl'] if a else '-'} |")
-    lines += ["", "## Verdict", "", f"{len(acc)} of {len(before)} queries improved; all accepted changes were verified by 3-run EXPLAIN ANALYZE comparison."]
+    rejected = [s for s in _load(SNAPSHOTS, []) if s.get("outcome") in ("failed", "rolled_back")]
+    lines += ["", "## Rejected attempts (the loop caught them)", ""]
+    for s in rejected:
+        lines.append(f"- `{s['change_id']}` `{s['ddl']}` — {s.get('outcome')}{' : ' + s['error'] if s.get('error') else ''}")
+    if not rejected:
+        lines.append("- none (every applied change measured better or is still pending)")
+    lines += ["", "## Verdict", "", f"{len(acc)} of {len(before)} queries improved within a budget of {BUDGET}; every accepted change was re-measured server-side and checked for regressions on all other queries."]
     with open(STATE + "/report.md", "w") as f:
         f.write("\n".join(lines))
     with open(STATE + "/report.json", "w") as f:
-        json.dump({"before": before, "accepted": acc}, f, indent=2)
+        json.dump({"baseline_integrity_ok": ok, "before": before, "accepted": acc, "rejected": rejected}, f, indent=2)
     print(json.dumps({"ok": True, "report": STATE + "/report.md"}))
 
 def eval_after(qid):
