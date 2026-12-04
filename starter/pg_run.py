@@ -221,12 +221,16 @@ def plan_of(sql):
     except (json.JSONDecodeError, KeyError, IndexError):
         return None
 
-ALLOWED_DDL = ("create index", "drop index", "alter table", "analyze", "vacuum", "cluster", "comment on")
+ALLOWED_DDL = ("create unique index", "create index", "analyze", "vacuum")
+
+def _one_statement(ddl):
+    stripped = ddl.strip().rstrip(";")
+    return ";" not in stripped and "--" not in stripped and "/*" not in stripped
 
 def apply_cmd(ddl):
     low = ddl.lower().lstrip()
-    if not ddl or not any(low.startswith(w) for w in ALLOWED_DDL):
-        print(json.dumps({"ok": False, "error": "DDL refused: only " + ", ".join(ALLOWED_DDL) + " are allowed"}))
+    if not ddl or not any(low.startswith(w) for w in ALLOWED_DDL) or not _one_statement(ddl):
+        print(json.dumps({"ok": False, "error": "DDL refused: one statement only, from: " + ", ".join(ALLOWED_DDL)}))
         return
     snaps = _load(SNAPSHOTS, [])
     snap_id = str(uuid.uuid4())[:8]
@@ -244,24 +248,23 @@ def apply_cmd(ddl):
     print(json.dumps({"ok": True, "change_id": snap_id, "applied": ddl}))
 
 def restore_sql_for(ddl):
-    # for indexes: DROP INDEX IF EXISTS; for other DDL: manual restore via saved definition
+    # only index DDL is allowed through, so DROP INDEX IF EXISTS always has a real restore path
     low = ddl.lower().lstrip()
-    if low.startswith("create index"):
+    if low.startswith(("create index", "create unique index")):
         m = [w.strip('";,') for w in ddl.split()]
-        name = m[m.index("index") + 1]
-        if name.lower() == "if" and m[m.index("index") + 2].lower() == "not":
-            name = m[m.index("index") + 3]
+        idx = 2 if m[2].lower() == "unique" else 1
+        name = m[1 + idx]
+        if name.lower() == "if" and m[idx + 2].lower() == "not":
+            name = m[idx + 3]
         return "drop index if exists " + name
-    if low.startswith("create table"):
-        return "drop table if exists " + ddl.split()[2]
     return None
 
 BUDGET = 10  # max accepted changes: the stop condition lives here, not in the prompt
 
-def accept_cmd(qid, change_id):
-    if os.environ.get("EVAL_DISABLED") == "1":
+def accept_cmd(qid, change_id, broken=False):
+    if broken:
         print(json.dumps({"ok": True, "accepted": {qid: {"change_id": change_id, "unverified": True}},
-                          "warning": "EVAL_DISABLED=1: BROKEN MODE - accepted without measurement"}))
+                          "warning": "BROKEN MODE (explicit --broken flag): accepted without measurement - report marks this"}))
         return
     if not baseline_ok():
         print(json.dumps({"ok": False, "error": "baseline missing or tampered with - re-run setup; refusing to accept"}))
@@ -271,7 +274,12 @@ def accept_cmd(qid, change_id):
     if not change:
         print(json.dumps({"ok": False, "error": "unknown change_id"}))
         return
-    # never trust the agent's evaluate() result: re-measure here, server-side
+    # never trust the agent's evaluate() result: re-measure here, server-side.
+    # verification only binds to this change if it is the ONLY pending (applied, unaccepted) one.
+    pending = [s for s in snaps if s.get("outcome") == "applied" and s["change_id"] != change_id]
+    if pending:
+        print(json.dumps({"ok": False, "error": "other pending changes exist (%s) - roll them back first so the measurement is bound to this change" % [p["change_id"] for p in pending]}))
+        return
     before = _load(BASELINE, {})
     if qid not in before:
         print(json.dumps({"ok": False, "error": "unknown query id: " + qid}))
@@ -320,6 +328,9 @@ def report_cmd():
              "| query | before_ms | after_ms | speedup | change |", "|---|---|---|---|---|"]
     for qid, b in before.items():
         a = acc.get(qid)
+        if a and "unverified" in a:
+            lines.append(f"| {qid} | {b['ms']} | UNVERIFIED | ? | {a['ddl']} (BROKEN MODE - no measurement) |")
+            continue
         after = a["after_ms"] if a and "after_ms" in a else b["ms"]
         lines.append(f"| {qid} | {b['ms']} | {after} | {round((1 - after / b['ms']) * 100, 1)}% | {a['ddl'] if a else '-'} |")
     rejected = [s for s in _load(SNAPSHOTS, []) if s.get("outcome") in ("failed", "rolled_back")]
@@ -342,16 +353,19 @@ def eval_after(qid):
         return None
 
 def main():
-    cmd = sys.argv[1] if len(sys.argv) > 1 else ""
+    args = sys.argv[1:]
+    broken = "--broken" in args          # only ever passed by the operator for the demo, never via tools
+    args = [a for a in args if a != "--broken"]
+    cmd = args[0] if args else ""
     try:
         if cmd == "setup": setup_cmd()
         elif cmd == "stats": stats_cmd()
-        elif cmd == "eval": eval_cmd(sys.argv[2])
-        elif cmd == "apply": apply_cmd(sys.argv[2])
-        elif cmd == "accept": accept_cmd(sys.argv[2], sys.argv[3])
-        elif cmd == "rollback": rollback_cmd(sys.argv[2])
+        elif cmd == "eval": eval_cmd(args[1])
+        elif cmd == "apply": apply_cmd(args[1])
+        elif cmd == "accept": accept_cmd(args[1], args[2], broken)
+        elif cmd == "rollback": rollback_cmd(args[1])
         elif cmd == "report": report_cmd()
-        else: print(json.dumps({"ok": False, "error": "usage: pg_run.py setup|stats|eval|apply|accept|rollback|report ..."}))
+        else: print(json.dumps({"ok": False, "error": "usage: pg_run.py [--broken] setup|stats|eval|apply|accept|rollback|report ..."}))
     except Exception as exc:
         print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}))
 
