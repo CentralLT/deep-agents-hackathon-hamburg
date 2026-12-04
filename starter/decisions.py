@@ -35,8 +35,19 @@ class Verdict(StrEnum):
     EMPTY = "inconclusive: empty result"
     SLOWER = "reject: slower"
     BELOW_THRESHOLD = "reject: below threshold"
+    REGRESSION = "reject: regression"
     NOISY = "inconclusive: noisy"
     INVALID = "reject: invalid"
+
+
+class OtherNumbers(TypedDict):
+    query: str
+    before_ms: float
+    before_min_ms: float
+    before_max_ms: float
+    after_ms: float
+    after_min_ms: float
+    after_max_ms: float
 
 
 class Numbers(TypedDict):
@@ -48,6 +59,7 @@ class Numbers(TypedDict):
     candidate_max_ms: float
     same_results: bool | None
     result_rows: NotRequired[int | None]   # rows the query returned in the same_results check
+    regressions: NotRequired[list[OtherNumbers]]   # missing on old ledger entries
 
 
 class Trial(TypedDict):
@@ -84,11 +96,16 @@ def speedup(n: Numbers) -> float:
     return n["baseline_ms"] / max(n["candidate_ms"], 1e-6)
 
 
+def regressed(r: OtherNumbers) -> bool:
+    return r["after_ms"] >= r["before_ms"] * MIN_SPEEDUP and r["after_min_ms"] > r["before_max_ms"]
+
+
 RULES: tuple[tuple[Verdict, Callable[[Numbers], bool]], ...] = (
     (Verdict.WRONG_RESULTS, lambda n: n["same_results"] is False),
     (Verdict.EMPTY, lambda n: n["same_results"] is True and n.get("result_rows") == 0),
     (Verdict.SLOWER, lambda n: speedup(n) < 1.0),
     (Verdict.BELOW_THRESHOLD, lambda n: speedup(n) < MIN_SPEEDUP),
+    (Verdict.REGRESSION, lambda n: any(regressed(r) for r in n.get("regressions", []))),
     (Verdict.NOISY, lambda n: n["candidate_max_ms"] >= n["baseline_min_ms"]),
     (Verdict.ACCEPT, lambda n: True),
 )
@@ -108,6 +125,14 @@ def reason(verdict: Verdict, n: Numbers) -> str:
         return f"slower: {nums}"
     if verdict == Verdict.BELOW_THRESHOLD:
         return f"{nums}, below the {MIN_SPEEDUP:.2f}x needed"
+    if verdict == Verdict.REGRESSION:
+        parts = []
+        for r in n.get("regressions", []):
+            if not regressed(r):
+                continue
+            sql = " ".join(r["query"].split())
+            parts.append(f"{sql if len(sql) <= 48 else sql[:45] + '...'} {ms(r['before_ms'])} -> {ms(r['after_ms'])} ms")
+        return f"{'; '.join(parts)}; {nums}"
     if verdict == Verdict.NOISY:
         return (f"{nums}, but the ranges overlap (candidate max {ms(n['candidate_max_ms'])} ms "
                 f">= baseline min {ms(n['baseline_min_ms'])} ms)")
@@ -169,6 +194,7 @@ CATEGORY = {   # verdict -> report section; an accepted trial splits on whether 
     Verdict.EMPTY: "Inconclusive: empty result",
     Verdict.SLOWER: "Rejected: slower",
     Verdict.BELOW_THRESHOLD: "Rejected: below threshold",
+    Verdict.REGRESSION: "Rejected: regression",
     Verdict.NOISY: "Inconclusive",
     Verdict.INVALID: "Invalid",
 }

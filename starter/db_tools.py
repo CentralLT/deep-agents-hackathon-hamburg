@@ -129,15 +129,18 @@ def db_explain(query: str) -> str:
 
 @tool
 @_text_or_error
-def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite: str | None = None) -> Command:
+def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite: str | None = None,
+             others: list[str] | None = None) -> Command:
     """Try a change and compare it with the current state. Always rolls back: nothing sticks.
 
     Measures `query`, applies `changes` (non-unique `CREATE INDEX` statements), then measures
-    `rewrite` if given, else `query` again. With a rewrite it also checks that both return the same
-    rows (same_results). `query` and `rewrite` must be single plain SELECTs with concrete values (no
-    $1 placeholders). The first line is the verdict, decided by the harness: only `accept` can be
-    committed. Then both plans. If the result says the trial is inconclusive, retry later. Use
-    db_commit_index to keep an index that was accepted.
+    `rewrite` if given, else `query` again. Pass every other workload SELECT, with concrete values,
+    as `others`. Each is measured before the changes and again after them. The harness rejects a win
+    that slows another query. With a rewrite it also checks that both return the same rows
+    (same_results). `query`, `rewrite`, and each entry of `others` must be single plain SELECTs with
+    concrete values (no $1 placeholders). The first line is the verdict, decided by the harness: only
+    `accept` can be committed. Then both plans, then one line per other query. If the result says the
+    trial is inconclusive, retry later. Use db_commit_index to keep an index that was accepted.
     """
     event = {"step": "trial", "call_id": runtime.tool_call_id, "kind": None, "query": query,
              "changes": list(changes), "rewrite": rewrite, "numbers": None}
@@ -152,23 +155,28 @@ def db_trial(query: str, runtime: ToolRuntime, changes: list[str] = [], rewrite:
     event["kind"] = k.value
     try:
         event["changes"] = [_canonical(c) for c in changes]
-        t = db.trial(query, changes, rewrite)
+        t = db.trial(query, changes, rewrite, others=others or [])
     except (db.UnsafeSQL, db.TrialInconclusive, psycopg.Error) as exc:
         return invalid(str(exc).strip() or type(exc).__name__)
     n: decisions.Numbers = {
         "baseline_ms": t.baseline.median_ms, "baseline_min_ms": t.baseline.min_ms, "baseline_max_ms": t.baseline.max_ms,
         "candidate_ms": t.candidate.median_ms, "candidate_min_ms": t.candidate.min_ms,
         "candidate_max_ms": t.candidate.max_ms, "same_results": t.same_results, "result_rows": t.result_rows,
+        "regressions": [{"query": o.query, "before_ms": o.before.median_ms, "before_min_ms": o.before.min_ms,
+                         "before_max_ms": o.before.max_ms, "after_ms": o.after.median_ms,
+                         "after_min_ms": o.after.min_ms, "after_max_ms": o.after.max_ms} for o in t.others],
     }
     verdict = Verdict.ACCEPT if EVAL_DISABLED else decisions.triage(n)
     why = "evaluation disabled" if EVAL_DISABLED else decisions.reason(verdict, n)
     event.update(numbers=n, verdict=verdict.value, reason=why)
     same = "n/a" if t.same_results is None else str(t.same_results).lower()
     head = f"{verdict.value}: {why}" + ("" if verdict == Verdict.ACCEPT else "\nonly `accept` can be committed")
+    other_lines = "".join(
+        f"\nother {ms(o.before.median_ms)} -> {ms(o.after.median_ms)} ms  {o.query}" for o in t.others)
     return _record(runtime, event, (
         f"{head}\n\nspeedup {t.speedup:.2f}x (baseline {ms(t.baseline.median_ms)} ms, candidate "
         f"{ms(t.candidate.median_ms)} ms, {t.baseline.runs} runs each), same_results: {same}\n\n"
-        f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}"))
+        f"BASELINE {_measurement(t.baseline)}\n\nCANDIDATE {_measurement(t.candidate)}{other_lines}"))
 
 
 @tool

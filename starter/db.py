@@ -4,8 +4,8 @@ Building blocks (plain functions, no state: every call opens its own connection)
 - Read: `schema()` lists tables, columns and indexes. `slow_queries()` reads pg_stat_statements.
   `sample(query)` returns a few rows, e.g. to find real values for a query's $1 placeholders.
 - Measure: `explain(query)` runs EXPLAIN ANALYZE (1 warm-up + N runs) and always rolls back.
-- Try: `trial(query, changes, rewrite)` measures a query before and after a change, in ONE
-  transaction that always rolls back, so nothing the agent tries ever sticks.
+- Try: `trial(query, changes, rewrite, others)` measures the target and each other query before
+  and after a change, in ONE transaction that always rolls back, so nothing the agent tries ever sticks.
 - Keep: `commit_index(statement)` applies one CREATE INDEX for real. The only write there is.
 - Guard: every statement from the agent goes through `_guard` first. It parses the SQL with
   pglast and allows exactly one statement of an allowed kind (see ALLOWED). Without it,
@@ -78,11 +78,19 @@ class Measurement:
 
 
 @dataclass(frozen=True)
+class Other:
+    query: str           # another workload SELECT, measured on both sides of the change
+    before: Measurement
+    after: Measurement
+
+
+@dataclass(frozen=True)
 class Trial:
     baseline: Measurement
     candidate: Measurement
     same_results: bool | None   # None when there is no rewrite
     result_rows: int | None     # rows `query` returned in the same_results check; 0 proves nothing
+    others: tuple[Other, ...] = ()
 
     @property
     def speedup(self) -> float:
@@ -274,29 +282,36 @@ def _check_indexes_usable(conn: psycopg.Connection) -> None:
         )
 
 
-def trial(query: str, changes: tuple[str, ...] | list[str] = (), rewrite: str | None = None, runs: int = 5) -> Trial:
+def trial(query: str, changes: tuple[str, ...] | list[str] = (), rewrite: str | None = None, runs: int = 5,
+          others: tuple[str, ...] | list[str] = ()) -> Trial:
     """Measure `query`, apply `changes` (CREATE INDEX statements), measure `rewrite or query`.
 
     One transaction that always rolls back. With a rewrite, also checks it returns the same rows.
+    Each query in `others` is measured once before the changes and once after them.
     """
     _guard(query, "query")
     if rewrite is not None:
         _guard(rewrite, "query")
     for change in changes:
         _guard(change, "change")
+    for other in others:
+        _guard(other, "query")
     with connect() as conn:
         try:
             _sandbox(conn)
             baseline = _measure(conn, query, runs)
+            befores = [_measure(conn, other, runs) for other in others]
             for change in changes:
                 conn.execute(_text(change))
             if changes:
                 _check_indexes_usable(conn)
             candidate = _measure(conn, rewrite or query, runs)
+            afters = [_measure(conn, other, runs) for other in others]
+            compared = tuple(Other(sql, before, after) for sql, before, after in zip(others, befores, afters, strict=True))
             if rewrite is None:
-                return Trial(baseline, candidate, None, None)
+                return Trial(baseline, candidate, None, None, compared)
             original = _fingerprint(conn, query)
-            return Trial(baseline, candidate, original == _fingerprint(conn, rewrite), original[0])
+            return Trial(baseline, candidate, original == _fingerprint(conn, rewrite), original[0], compared)
         finally:
             conn.rollback()
 

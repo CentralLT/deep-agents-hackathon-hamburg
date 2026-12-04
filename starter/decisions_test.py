@@ -8,10 +8,21 @@ import decisions as d
 from decisions import Verdict as V
 
 
-def nums(base, cand, same=None, base_min=None, cand_max=None, rows=None) -> d.Numbers:
-    return {"result_rows": rows, "baseline_ms": base, "baseline_min_ms": base_min if base_min is not None else base * 0.95,
-            "baseline_max_ms": base * 1.05, "candidate_ms": cand, "candidate_min_ms": cand * 0.95,
-            "candidate_max_ms": cand_max if cand_max is not None else cand * 1.05, "same_results": same}
+def other(before, after, before_max=None, after_min=None, after_max=None) -> d.OtherNumbers:
+    return {"query": "SELECT id FROM t WHERE category = 'rare'",
+            "before_ms": before, "before_min_ms": before * 0.95,
+            "before_max_ms": before * 1.05 if before_max is None else before_max,
+            "after_ms": after, "after_min_ms": after * 0.95 if after_min is None else after_min,
+            "after_max_ms": after * 1.05 if after_max is None else after_max}
+
+
+def nums(base, cand, same=None, base_min=None, cand_max=None, rows=None, regressions=None) -> d.Numbers:
+    n = {"result_rows": rows, "baseline_ms": base, "baseline_min_ms": base_min if base_min is not None else base * 0.95,
+         "baseline_max_ms": base * 1.05, "candidate_ms": cand, "candidate_min_ms": cand * 0.95,
+         "candidate_max_ms": cand_max if cand_max is not None else cand * 1.05, "same_results": same}
+    if regressions is not None:
+        n["regressions"] = regressions
+    return n
 
 
 TRIAGE = [
@@ -26,6 +37,12 @@ TRIAGE = [
     ("exactly 10% faster", nums(110, 100, base_min=105, cand_max=104), V.ACCEPT),
     ("ranges overlap", nums(100, 50, base_min=40, cand_max=60), V.NOISY),
     ("wrong rows beat slower", nums(100, 150, False), V.WRONG_RESULTS),
+    ("another query 2x slower, ranges disjoint", nums(100, 10, regressions=[other(10, 20)]), V.REGRESSION),
+    ("another query 5% slower", nums(100, 10, regressions=[other(100, 105, before_max=100, after_min=104)]), V.ACCEPT),
+    ("another query 3x slower, ranges overlap", nums(100, 10, regressions=[other(10, 30, before_max=40, after_min=40, after_max=45)]), V.ACCEPT),
+    ("slower target and a real regression", nums(100, 150, regressions=[other(10, 20)]), V.SLOWER),
+    ("old entry without regressions", nums(100, 10), V.ACCEPT),
+    ("empty regressions", nums(100, 10, regressions=[]), V.ACCEPT),
 ]
 
 
@@ -53,6 +70,7 @@ CHECK = [
     ("commit of another statement", [trial("a", V.ACCEPT, GOOD), commit("c", "a", 12.0, "CREATE INDEX j ON t (b)")], 1),
     ("commit did not hold", [trial("a", V.ACCEPT, GOOD), commit("c", "a", 95.0)], 1),
     ("commit not re-measured", [trial("a", V.ACCEPT, GOOD), commit("c", "a", None)], 1),
+    ("recorded accept whose numbers regress", [trial("a", V.ACCEPT, nums(100, 10, regressions=[other(10, 20)]))], 1),
 ]
 
 
